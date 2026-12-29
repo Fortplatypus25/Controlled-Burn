@@ -30,7 +30,7 @@ const PG = 128, SL = PG + 8, LV = 13, WN = 32;
 const LAY = `precision highp sampler2DArray;precision highp usampler2D;uniform sampler2DArray gA,gB;uniform sampler2D tNz,tNrm,tFP;uniform usampler2D tUse;uniform vec3 pg;uniform float uTop;
 struct M{vec3 c;float h;vec2 n;float r;};float TX;
 M get(int i,float sz,vec2 w,vec3 tint){float l=log2(max(TX/sz*512.,1e-3));vec2 u=w/sz;vec4 a=textureLod(gA,vec3(u,i),l);vec3 b=textureLod(gB,vec3(u,i),l).xyz;b.xy=b.xy*2.-1.;b.y=-b.y;
- if(TX<4.){vec2 u2=vec2(.8*w.x+.6*w.y,-.6*w.x+.8*w.y)/(sz*1.27)+vec2(.37,.71);vec4 a2=textureLod(gA,vec3(u2,i),l);vec3 b2=textureLod(gB,vec3(u2,i),l).xyz;b2.xy=b2.xy*2.-1.;b2.y=-b2.y;b2.xy=vec2(.8*b2.x-.6*b2.y,.6*b2.x+.8*b2.y);
+ if(TX<4.&&i!=14){vec2 u2=vec2(.8*w.x+.6*w.y,-.6*w.x+.8*w.y)/(sz*1.27)+vec2(.37,.71);vec4 a2=textureLod(gA,vec3(u2,i),l);vec3 b2=textureLod(gB,vec3(u2,i),l).xyz;b2.xy=b2.xy*2.-1.;b2.y=-b2.y;b2.xy=vec2(.8*b2.x-.6*b2.y,.6*b2.x+.8*b2.y);
   float k=smoothstep(-.10,.10,(texture(tNz,w/(sz*6.7)).g+texture(tNz,w.yx/(sz*10.9)).r-1.)*1.7+(a2.a-a.a)*.35);a=mix(a,a2,k);b=mix(b,b2,k);}float fa=smoothstep(.035,.30,TX/sz);if(fa>0.)a=mix(a,textureLod(gA,vec3(.5,.5,i),9.),fa);b.xy*=1.-fa;return M(a.rgb*tint,a.a,b.xy,b.z+.06*fa);}
 M bl(M a,M b,float t){float e=mix(.22,1.18,smoothstep(.010,.16,TX));float k=smoothstep(-e,e,t*(2.+2.*e)-1.-e+(b.h-a.h)*.8*(1.-abs(t*2.-1.)));return M(mix(a.c,b.c,k),mix(a.h,b.h,k),mix(a.n,b.n,k),mix(a.r,b.r,k));}
 // two turned copies of the noise in sizes that never line up: no repeating pattern, however far one looks
@@ -87,7 +87,7 @@ void main(){TX=pg.z/128.;int t=int(K.x+.5);float x=q.x,y=q.y,hw=K.y,a=1.;vec3 b=
  else if(t==4||t==5||t==6){float ax=abs(x);if(t==4){m=get(15,2.8,w,vec3(2.7,2.55,2.35));M s=get(8,1.8,w,vec3(.62,.58,.52));m=bl(m,s,smoothstep(.35,.62,b.r*.4+c.g*.3+.35*smoothstep(.5,.0,abs(ax-1.45)*-1.+.35)+.25*smoothstep(1.,0.,ax)));float tr=exp(-pow((ax-1.35)/.32,2.));m.c*=1.-.14*tr;m.n*=1.-.5*tr;a=smoothstep(hw+.7,hw-.35,ax+n*1.1);}
   else{m=get(7,2.6,w,vec3(1.75,1.6,1.42));m=bl(m,get(8,1.9,w,vec3(.60,.56,.50)),t==6?.45+n*.6:smoothstep(.5,.7,c.r)*.8);float tr=exp(-pow((ax-.85)/.42,2.));a=max(tr*1.15,smoothstep(.35,.7,b.r+(c.g-.5)*.4)*.75)*smoothstep(hw+.5,hw-.4,ax+n*.8);if(t==6)a=smoothstep(hw+.25,hw-.3,ax+n*.55);}a=smoothstep(0.,1.,a);}
  else if(t>=7&&t<=9){vec2 e=vec2(hw,K.z)-abs(q);float d=min(e.x,e.y);if(t==7){m=asphalt(w,.1);a=smoothstep(-.05,.10,d+n*.22-.2);}else if(t==8){m=get(14,2.9,w,vec3(1.5,1.62,1.75));a=smoothstep(-.02,.05,d);vec2 j=abs(fract(w/3.6)-.5)*3.6;m.c*=1.-.5*max(band(j.x,1.8,.02),band(j.y,1.8,.02));}else{m=get(8,1.9,w,vec3(.55,.52,.48));m=bl(m,get(15,2.6,w,vec3(2.1,1.95,1.7)),smoothstep(.40,.62,b.r));a=smoothstep(-.3,1.2,d+n*2.2-.6);}
-  m.c*=1.-.55*smoothstep(.60,.70,nz(w,7.7).b)*smoothstep(.45,.6,nz(w,29.).g)*float(t<9);}
+  {float o=smoothstep(.46,.78,nz(w,7.7).b*.55+c.g*.25+b.r*.2);m.c*=1.-(t==8?.30:.22)*o;m.c=mix(m.c,m.c*vec3(1.05,1.,.90),smoothstep(.4,.7,b.g)*.6);}}
  else if(t==10){m=M(vec3(.80,.80,.76),.5,vec2(0.),.6);a=smoothstep(hw+max(TX,.02),hw-.01,abs(x))*.75*smoothstep(.35,.55,c.g*.5+b.b*.5)*min(1.,hw*2./max(TX,.02));}
  else if(t==11){vec2 e=abs(q)-vec2(hw,K.z);float d=length(max(e,0.))+min(max(e.x,e.y),0.);m=get(7,2.4,w,vec3(1.15,1.05,.95));a=smoothstep(1.7,-.2,d+n*1.6)*.85;float ao=smoothstep(1.3,0.,d);m.c*=1.-.45*ao;if(d<0.)a=1.;}
  else if(t==12){m=get(14,2.6,w,vec3(1.45,1.55,1.65));float ax=abs(x);a=smoothstep(hw+.03,hw-.03,ax);m.c*=1.-.45*band(mod(y,1.5),.75,.018);}
@@ -99,7 +99,7 @@ void main(){TX=pg.z/128.;int t=int(K.x+.5);float x=q.x,y=q.y,hw=K.y,a=1.;vec3 b=
   else if(t==17){float f=1.-d+(b.g-.5)*.6+(c.r-.5)*.3;m=M(mix(vec3(.020,.018,.016),vec3(.22,.21,.20),smoothstep(.50,.72,c.g*.6+cc.b*.4)*.75),.95,vec2(0.),.4);a=smoothstep(0.,.10,f)*(.80+.2*c.b);}
   else{m=get(7,1.8,w,vec3(.55,.46,.38));m.r=mix(.95,.25,smoothstep(.48,.70,cc.g+.25*(1.-d)));a=smoothstep(1.,.5,d+(cc.r-.5)*.8)*.95;}}
  else{float d=length(q),s=K.z;vec3 cc=nz(w+s*7.,5.3);
-  if(t==20){m=get(4,1.9,w,vec3(1.02,.86,.66)*mix(vec3(1.),vec3(1.3,1.05,.45),s));a=smoothstep(1.,.15,d+(cc.r-.5)*.9)*.85*smoothstep(.36,.56,c.r+(1.-d)*.22);}
+  if(t==20){m=get(4,1.9,w,s<0.?vec3(1.30,.88,.56):mix(vec3(1.75,.98,.46),vec3(1.90,1.52,.50),s));a=smoothstep(0.,.14,(m.h-.5)*1.1+(c.r-.5)*.9+(cc.r-.5)*.8+.60-d*1.02)*.94;}
   else if(t==21){m=get(5,2.,w,vec3(1.6,1.25,.95));a=smoothstep(1.,.1,d+(cc.r-.5)*.7)*.8;}
   else{float r=d+(cc.g-.5)*.55+(c.r-.5)*.35;m=M(vec3(.013,.011,.010)*(1.+2.*c.b),.3,vec2(0.),.93);a=smoothstep(1.,.35,r)*K.w;m.c=mix(m.c,vec3(.16,.15,.14),smoothstep(.62,.74,c.g)*.5);}}
  float k=smoothstep(3.,.4,TX);if(a<.004)discard;a=clamp(a,0.,1.);oA=vec4(sqrt(clamp(m.c*(.82+.36*m.h),0.,1.)),a);oB=vec4(clamp((N+m.n*.5*k)*.5+.5,0.,1.),m.r,a);}` });
@@ -115,8 +115,8 @@ export function setupPages() { // called again when the quality level changes
 function drawPage(s, l, px, pz) {
   const z = 2 ** l, x0 = px * z, y0 = pz * z, rt = vt.rt; baseMat.uniforms.pg.value.set(x0, y0, z); rt.viewport.set(s.ax * SL, s.ay * SL, SL, SL); rt.scissor.copy(rt.viewport); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(vt.base, vt.cam);
   const list = vt.over.children, m = z * 5 / 128 + .01; list.length = 0; if (z > 256) list.push(vt.all); else { const a = Math.max(0, (x0 - m) / 128 | 0), b = Math.max(0, (y0 - m) / 128 | 0), c = Math.min(31, (x0 + z + m) / 128 | 0), d = Math.min(31, (y0 + z + m) / 128 | 0); for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) { const o = vt.ch[j * 32 + i]; if (o) list.push(o); } }
-  if (l <= 7) { const D = vt.dabs, A = D.geometry.attributes.d.array, K = D.geometry.attributes.e.array, T = land.T; let n = 0; const put = (x, y, r, k, t, a) => { if (n >= 600) return; A[n * 3] = x; A[n * 3 + 1] = y; A[n * 3 + 2] = r; K[n * 4] = k; K[n * 4 + 1] = 1; K[n * 4 + 2] = t; K[n * 4 + 3] = a; n++; }; const e = m + 6.5;
-    treesNear(x0 - HALF - e, y0 - HALF - e, x0 - HALF + z + e, y0 - HALF + z + e, i => { const k = T.k[i]; if (k === 6 || k === 7) return; put(T.x[i] + HALF, T.z[i] + HALF, (k === 3 || k === 4 ? 3 : k === 5 ? 2.6 : 5.4) * T.s[i], k === 3 || k === 4 ? 21 : 20, k === 2 ? 1 : (T.v[i] & 63) / 160, 1); });
+  if (l <= 7) { const D = vt.dabs, A = D.geometry.attributes.d.array, K = D.geometry.attributes.e.array, T = land.T; let n = 0; const put = (x, y, r, k, t, a) => { if (n >= 600) return; A[n * 3] = x; A[n * 3 + 1] = y; A[n * 3 + 2] = r; K[n * 4] = k; K[n * 4 + 1] = 1; K[n * 4 + 2] = t; K[n * 4 + 3] = a; n++; }; const e = m + 9.5;
+    treesNear(x0 - HALF - e, y0 - HALF - e, x0 - HALF + z + e, y0 - HALF + z + e, i => { const k = T.k[i]; if (k === 6 || k === 7) return; put(T.x[i] + HALF, T.z[i] + HALF, (k === 3 || k === 4 ? 3 : k === 5 ? 3 : 7.2) * T.s[i], k === 3 || k === 4 ? 21 : 20, k === 2 ? 1 : k === 1 ? -1 : (T.v[i] & 63) / 160, 1); });
     for (const q of vt.scorch) if (q.x > x0 - q.r - m && q.x < x0 + z + q.r + m && q.z > y0 - q.r - m && q.z < y0 + z + q.r + m) put(q.x, q.z, q.r, 22, q.s, q.a); if (n) { D.geometry.instanceCount = n; D.geometry.attributes.d.needsUpdate = D.geometry.attributes.e.needsUpdate = true; list.push(D); } }
   if (list.length) renderer.render(vt.over, vt.cam); vt.made++;
 }

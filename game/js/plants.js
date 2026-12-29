@@ -12,7 +12,7 @@ const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); none.needsUpdate = 
 const SPAN = 40.96, BN = 256; // the patch of stems with physics round the player: 256 x 256 springs, 16 cm apart
 export const pu = { ...maps, ...shared, tNear: U(noDepth), nearM: { value: sun.shadow.matrix }, tBend: U(none), tCrush: U(none), uBW: U(new THREE.Vector4(0, 0, 1 / SPAN, SPAN / 2 - .4)), uWind: U(new THREE.Vector2(1, .38)), uCam: U(new V3()), uFeet: U(new V3(0, -99, 0)), tPA: U(null), tPB: U(null), tT0: U(null), tT1: U(null), uDens: U(1), uReach: U(1), uFs: U(128), uPx: U(900) };
 
-const COMMON = HGLSL + LAMPS + `uniform vec3 uSunC,uAmS,uAmG,uAmW;uniform highp usampler2D tUse;uniform highp sampler2D tFP;uniform sampler2D tBurn,tNz,tBend,tCrush,tVA,tPT,tHill;uniform highp sampler2DShadow tNear,tFar;uniform mat4 nearM,farM;uniform float uTime,vtR,vtA,uDens,uReach;uniform vec4 uBW;uniform vec2 uWind;uniform vec3 uCam,uFeet;
+export const COMMON = HGLSL + LAMPS + `uniform vec3 uSunC,uAmS,uAmG,uAmW;uniform highp usampler2D tUse;uniform highp sampler2D tFP;uniform sampler2D tBurn,tNz,tBend,tCrush,tVA,tPT,tHill;uniform highp sampler2DShadow tNear,tFar;uniform mat4 nearM,farM;uniform float uTime,vtR,vtA,uDens,uReach;uniform vec4 uBW;uniform vec2 uWind;uniform vec3 uCam,uFeet;
 float h1(vec2 p){p=fract(p*vec2(.1031,.1030)+.13);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 vec2 h2(vec2 p){return vec2(h1(p),h1(p.yx+17.7));}
 /** colour of the ground (rgb) and how much may grow here (a), from the virtual texture */
@@ -71,7 +71,7 @@ class Patch {
       const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s); if (dx * dx + dz * dz + view.alt * view.alt > R * R) continue; const a = heightAt(x, z), b = heightAt(x + s, z), d = heightAt(x, z + s), e = heightAt(x + s, z + s); if (!seen(x - .6, z - .6, x + s + .6, z + s + .6, Math.min(a, b, d, e) - .8, Math.max(a, b, d, e) + this.tall) || q >= this.max) continue; A[q * 2] = x; A[q * 2 + 1] = z; q++; }
     this.n = q; this.mesh.visible = q > 0; this.geo.instanceCount = q; this.geo.setDrawRange(0, Math.max(1, Math.round(this.geo.items * Math.min(1, dens))) * this.geo.per); if (q) { this.at.clearUpdateRanges(); this.at.addUpdateRange(0, q * 2); this.at.needsUpdate = true; } }
 }
-const shader = (vs, fs, more = {}, defs = {}) => new THREE.ShaderMaterial({ uniforms: { ...pu }, vertexShader: 'precision highp float;precision highp int;' + AIR + COMMON + vs, fragmentShader: fs, side: THREE.DoubleSide, defines: defs, ...more });
+export const shader = (vs, fs, more = {}, defs = {}) => new THREE.ShaderMaterial({ uniforms: { ...pu }, vertexShader: 'precision highp float;precision highp int;' + AIR + COMMON + vs, fragmentShader: fs, side: THREE.DoubleSide, defines: defs, ...more });
 // blades: t (0 foot .. 1 tip) and side in position.xy
 const T16 = 'const float HT[16]=float[16](.36,.085,.26,.16,0.,.24,.60,.17,.10,.17,.17,.14,.62,0.,.18,.80);const float DN[16]=float[16](1.,1.,.40,.16,0.,.12,.95,.80,.95,.95,.09,.16,.62,0.,.18,1.);const vec3 TC[16]=vec3[16](vec3(.38,.32,.12),vec3(.17,.23,.06),vec3(.27,.23,.09),vec3(.36,.29,.13),vec3(0.),vec3(.40,.31,.14),vec3(.54,.42,.23),vec3(.60,.49,.29),vec3(.26,.27,.09),vec3(.23,.24,.07),vec3(.33,.28,.12),vec3(.30,.27,.13),vec3(.34,.33,.12),vec3(0.),vec3(.45,.33,.14),vec3(.52,.39,.17));\n';
 const BLADE = T16 + `attribute vec4 aB;attribute vec2 aTile;uniform float uSz;uniform vec4 uRing;varying vec3 vC;
