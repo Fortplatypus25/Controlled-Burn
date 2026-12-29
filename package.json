@@ -1,0 +1,18 @@
+{
+  "name": "controlled-burn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 3D action game demo with fire powers, played in the browser",
+  "scripts": {
+    "start": "node tools/serve.cjs game 8080",
+    "test": "node test/all.cjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "cannon-es": "0.20.0",
+    "playwright": "1.63.0",
+    "three": "0.187.0"
+  }
+}

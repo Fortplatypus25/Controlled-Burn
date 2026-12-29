@@ -1,0 +1,19 @@
+node_modules/
+__pycache__/
+.DS_Store
+# work files that the tools make again
+tools/hero/work/
+tools/hero/tex/
+tools/audio/work/
+test/out/
+# downloaded by tools/audio/fetch_orchestra.py (about 430 MB)
+sources/orchestra/
+# not cleared for passing on, see CREDITS.md
+sources/models/Soldier.glb
+sources/models/Xbot.glb
+sources/models/readyplayer.me.glb
+sources/models/body_normal.png
+game/assets/soldier.glb
+game/assets/clips.json
+game/assets/hero.glb
+game/assets/hero/hands_*.webp

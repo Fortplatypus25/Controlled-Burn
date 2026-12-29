@@ -1,0 +1,2 @@
+import {NodeIO} from '@gltf-transform/core';import {KHRONOS_EXTENSIONS} from '@gltf-transform/extensions';import {quantize,weld,prune,dedup} from '@gltf-transform/functions';
+const io=new NodeIO().registerExtensions(KHRONOS_EXTENSIONS);const d=await io.read(process.argv[2]);await d.transform(weld(),dedup(),prune({keepAttributes:true,keepLeaves:true}),quantize({quantizePosition:14,quantizeNormal:8,quantizeTexcoord:14,quantizeColor:8,quantizeWeight:8}));await io.write(process.argv[3],d);

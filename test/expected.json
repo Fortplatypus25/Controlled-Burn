@@ -1,0 +1,455 @@
+{
+ "pad": {
+  "mouseDown": 1.25,
+  "mouseUp": -0.95,
+  "rawIdle": 0,
+  "rawMouseDown": 1.25,
+  "rawStickDown": 1.25,
+  "rawStickUp": -0.95,
+  "rawStickRight": -1.65,
+  "rawTriggerMovesCamera": 0,
+  "rawCrossJumps": true,
+  "rawDpadUpNova": true,
+  "stdStickDown": 1.25,
+  "stdStickUp": -0.95,
+  "stdForward": 1,
+  "stuckIdle": 0,
+  "stuckMouseDown": 1.25,
+  "sticksLaterMouseDown": 1.25,
+  "stickWorksAgain": -0.95,
+  "heldFullTurn": -13.2,
+  "jumpBackMouseDown": 1.25
+ },
+ "keys": {
+  "checked": 49,
+  "problems": []
+ },
+ "mix": [
+  "first press only wakes it          [false,[\"jump\"],true]",
+  "Steam copy: A also sends Enter     [[\"jump\",\"jump\",\"jump\",\"jump\"],true,\"play\",\"notice\",true,\"Another program, often Steam or DS4Windows, is copying your \"]",
+  "Steam copy: B also sends Esc       [[\"dodge\"],\"play\",[\"dodge\"],\"play\"]",
+  "Steam copy: RT also left clicks    [[\"shoot\"],true]",
+  "Steam copy: stick moves mouse      [\"0.62\",\"0.62\",true]",
+  "same pad seen twice (DS4Windows)   [[\"jump\",\"jump\",\"jump\",\"jump\",\"light\",\"light\"],\"Xbox 360 Con\"]",
+  "phantom joystick beside a real pad [false,0,\"mouse\",0.79,[\"jump\"],\"Xbox\",0]",
+  "pad idle: keyboard has no delay    [true,true,false,1,true,-1,\"play\",\"pause\"]",
+  "drifting stick, playing on mouse   [-0.95,1.25,false,true]",
+  "controller only / keyboard only    [[],[\"pause\"],\"pause\",[],false,[\"dodge\"]]",
+  "unplugged while playing            [\"pause\",true]",
+  "names by controller                \"xbox,xbox,ps,ps,nin,xbox,ps,xbox\"",
+  "mix errors 0"
+ ],
+ "page": [
+  "jump := Q          | Jump is now Q. Dodge moved to Space. | KeyQ,Space",
+  "light := middle     | Light attack is now Middle click.",
+  "fly := Ctrl         | That key can set off a shortcut in the browser. Pick another one.",
+  "then Esc            | Choose a button to change it. If the new one is taken, the two swap. help",
+  "fireball := LB+A    | [",
+  "  'Press a button',",
+  "  'Fireball is now LB + A. Fire Geyser moved to RT.',",
+  "  'help'",
+  "]",
+  "jump := D-pad left  | [ 'Press a button', 'Jump is now D-pad left.', 'help' ]",
+  "wings := LB alone   | [",
+  "  'Press a button',",
+  "  'LB is the combo button. Hold it and press another button, or press a different one.',",
+  "  'help'",
+  "]",
+  "combo := RT         | [",
+  "  'Press a button',",
+  "  'The combo button is now RT. Fire Geyser moved to LB. Flamethrower moved to RT + LB.',",
+  "  'help'",
+  "]",
+  "move := right stick | [ 'Move a stick', 'Moving is now on the right stick.', 'help' ]",
+  "no input used twice                [0,0,\"LEFT L3 B +B R3 LB LT RB X Y +X +A +LB +Y DOWN UP VIEW MENU\"]",
+  "new controls in play               [[\"jump\"],[\"shoot\"],\"walk\",1]",
+  "after reload        | KeyQ,+A,RT,true,Q,R2 + ✕,Right stick",
+  "page errors 0"
+ ],
+ "combos": {
+  "LLLL": {
+   "says": "Ember Roundhouse",
+   "lands": true
+  },
+  "LLH": {
+   "says": "Flame Wheel",
+   "lands": true
+  },
+  "LLLH": {
+   "says": "Inferno Barrage",
+   "lands": true
+  },
+  "H": {
+   "says": "Flare Launcher",
+   "lands": true
+  },
+  "HH": {
+   "says": "Flare Launcher + Backdraft",
+   "lands": true
+  },
+  "LH": {
+   "says": "Rising Flare",
+   "lands": true
+  },
+  "air": {
+   "says": "Flare Launcher + Meteor Spike",
+   "lands": true
+  },
+  "dash": {
+   "says": "Blazing Charge",
+   "lands": true
+  },
+  "counter": {
+   "says": "Flash Counter",
+   "lands": true
+  },
+  "lashL": {
+   "says": "Comet Kick",
+   "lands": true
+  },
+  "lashH": {
+   "says": "Slingshot",
+   "lands": true
+  },
+  "dive": {
+   "says": "Meteor Dive",
+   "lands": true
+  }
+ },
+ "setup": [
+  "before setup, pressing A gives     [[],\"unknown\",true,\"now showing\",\"setup\",\"Press the bottom face button\"]",
+  "A:bottom face button",
+  "B:right face button",
+  "repeat: That was the same one as before (the bottom face button). Try again, or skip this one.",
+  "X:left face button",
+  "Y:top face button",
+  "LB:left shoulder button",
+  "RB:right shoulder button",
+  "LT:left trigger",
+  "RT:right trigger",
+  "VIEW:small button left of the middle",
+  "MENU:small button right of the middle",
+  "L3:left stick in",
+  "R3:right stick in",
+  "UP:up on the D-pad",
+  "DOWN:down on the D-pad",
+  "LEFT:left on the D-pad",
+  "RIGHT:right on the D-pad",
+  "ly:left stick up",
+  "lx:left stick right",
+  "ry:right stick up",
+  "rx:right stick right",
+  "finished                           [\"All set\",\"RT,UP\",\"A ->\",\"help\"]",
+  "every button after setup           [\"all right\",\"forward, right, look up, look right:\",\"0.0,1.0 | 1.0,0.0 | 0,-1 | 1,0\",\"unknown\",false]",
+  "remembered after reload            {\"A\":[\"b\",7],\"B\":[\"b\",2],\"X\":[\"b\",11],\"Y\":[\"b\",0],\"LB\":[\"b\",9],\"RB\":[\"b\",5],\"LT\":[\"a\",2,1,-1],\"RT\":[\"a\",5,1,-1],\"VIEW\":[\"b\",3],\"MENU\":[\"b\",1],\"L3\":[\"b\",4],\"R3\":[\"b\",8],\"UP\":[\"h\",9,0],\"DOWN\":[\"h\",9,4],\"LEFT\":[\"h\",9,6],\"RIGHT\":[\"h\",9,2],\"ly\":[4,1,0],\"lx\":[3,1,0],\"ry\":[1,-1,0],\"rx\":[0,-1,0]}",
+  "setup errors 0"
+ ],
+ "move": {
+  "walk": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    9.2
+   ],
+   "says": ""
+  },
+  "sprint": {
+   "ends": "move",
+   "at": [
+    0,
+    1,
+    1.7
+   ],
+   "says": "",
+   "r": [
+    true,
+    false
+   ]
+  },
+  "fly": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    true,
+    "2.4",
+    100,
+    "2.2",
+    false,
+    true
+   ]
+  },
+  "jet": {
+   "ends": "move",
+   "at": [
+    7.4,
+    1.6,
+    -18.1
+   ],
+   "says": "",
+   "r": [
+    true,
+    false
+   ]
+  },
+  "wings": {
+   "ends": "move",
+   "at": [
+    0,
+    27.9,
+    -12.6
+   ],
+   "says": "",
+   "r": [
+    "wings",
+    "dive 21@18",
+    "climb 12@21",
+    "flap 9@27",
+    "move"
+   ]
+  },
+  "wingsG": {
+   "ends": "wings",
+   "at": [
+    0,
+    4.4,
+    5.7
+   ],
+   "says": "",
+   "r": [
+    "wings",
+    "4.4"
+   ]
+  },
+  "geyser": {
+   "ends": "move",
+   "at": [
+    0,
+    13.3,
+    14
+   ],
+   "says": "Fire Geyser",
+   "r": [
+    "wings",
+    "4.4"
+   ]
+  },
+  "slide": {
+   "ends": "move",
+   "at": [
+    0,
+    1,
+    1.7
+   ],
+   "says": "",
+   "r": [
+    2,
+    "slide",
+    "18.8",
+    4,
+    "move"
+   ]
+  },
+  "stepb": {
+   "ends": "move",
+   "at": [
+    0,
+    1,
+    2.5
+   ],
+   "says": "",
+   "r": [
+    "11.5",
+    "move"
+   ]
+  },
+  "stepe": {
+   "ends": "move",
+   "at": [
+    0,
+    0.5,
+    4.3
+   ],
+   "says": "",
+   "r": [
+    true,
+    "move",
+    "4.3",
+    "7.0",
+    200
+   ]
+  },
+  "stepz": {
+   "ends": "move",
+   "at": [
+    4.6,
+    0.5,
+    6.3
+   ],
+   "says": "",
+   "r": null
+  },
+  "wall": {
+   "ends": "wall",
+   "at": [
+    31.6,
+    24.2,
+    -3
+   ],
+   "says": "",
+   "r": null
+  },
+  "dodge": {
+   "ends": "move",
+   "at": [
+    5,
+    0,
+    14
+   ],
+   "says": "",
+   "r": null
+  },
+  "rocket": {
+   "ends": "move",
+   "at": [
+    0.4,
+    8.8,
+    -0.7
+   ],
+   "says": "Rocket Jump",
+   "r": null
+  },
+  "flame": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    1,
+    0
+   ]
+  },
+  "fireball": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": 1
+  },
+  "charged": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    true,
+    true
+   ]
+  },
+  "nade": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    1,
+    4
+   ]
+  },
+  "drain": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    true,
+    63,
+    74
+   ]
+  },
+  "ult": {
+   "ends": "move",
+   "at": [
+    0,
+    2.6,
+    14
+   ],
+   "says": "Hypernova",
+   "r": 0
+  },
+  "pads": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    true,
+    "A",
+    110
+   ]
+  },
+  "tree": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    false,
+    "sk-wallrun",
+    2,
+    true,
+    "sk-wallrun",
+    true
+   ]
+  },
+  "kb": {
+   "ends": "move",
+   "at": [
+    0,
+    0,
+    14
+   ],
+   "says": "",
+   "r": [
+    false,
+    "Space"
+   ]
+  }
+ },
+ "soak": {
+  "broken": 0
+ },
+ "sound": {
+  "enough": true
+ },
+ "learn": {
+  "lessons": 15,
+  "end": "skip -> fight errors 0"
+ }
+}
