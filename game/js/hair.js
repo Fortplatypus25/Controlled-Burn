@@ -56,6 +56,7 @@ float lk=fract(sin(vLk*12.9898)*43758.5);diffuseColor.rgb=mix(vec3(.027,.0138,.0
 #else
  reflectedLight.indirectSpecular*=gOcc*gOcc*.6;
 #endif
+#include <aomap_fragment>
 `); }; m.customProgramCacheKey = () => k + 'hair8' + key; return m; };
     const core = this.mesh = new THREE.Mesh(g, mk({ alphaTest: .42, alphaToCoverage: true }, 'C')), soft = this.soft = new THREE.Mesh(g, overlay(mk({}, 'F')));
     const dm = new THREE.MeshDepthMaterial({ map: STR, alphaTest: .5, side: THREE.DoubleSide }); dm.onBeforeCompile = s => { Object.assign(s.uniforms, uni); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VPAR).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VMOVE.replace('mix(', '(1./' + S.toFixed(6) + ')*mix(')); }; core.customDepthMaterial = dm;
