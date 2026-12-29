@@ -274,11 +274,11 @@ export function drawFarShadow(force) {
 
 // ---------- burnable materials: noise-driven charring with glowing edges ----------
 export function burnable(mat, scale = 1) {
-  const b = mat.userData.burn = { uBurn: U(0), uHeat: U(0), uGone: U(0), uRim: U(0), tNz: noiseTex, uT: U(0) };
+  const b = mat.userData.burn = { uBurn: U(0), uHeat: U(0), uGone: U(0), tNz: noiseTex, uT: U(0) };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, b);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBu;varying vec3 vBp;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvBu=uv*${scale.toFixed(2)};vBp=position;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBu;varying vec3 vBp;uniform float uBurn,uHeat,uGone,uRim,uT;uniform sampler2D tNz;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBu;varying vec3 vBp;uniform float uBurn,uHeat,uGone,uT;uniform sampler2D tNz;')
       .replace('#include <color_fragment>', `#include <color_fragment>
        vec3 bn=texture2D(tNz,vBu).rgb;float bN=bn.r*.3+bn.g*.45+bn.b*.25;float bV=clamp((bN-.25)*2.,0.,1.);
        if(uGone>0.&&bV<uGone*1.05)discard;
@@ -288,8 +288,7 @@ export function burnable(mat, scale = 1) {
        float fl=.65+.35*sin(uT*7.+bn.g*30.)*sin(uT*3.1+bn.r*20.);
        float ed=smoothstep(.055,.0,abs(bV-uBurn*1.15))*step(.01,uBurn);float vein=chr*smoothstep(.05,.0,abs(bn.b-.5))*smoothstep(.45,.75,bn.g);
        float rim2=uGone>0.?smoothstep(.10,.0,bV-uGone*1.05):0.;
-       totalEmissiveRadiance+=(ed*.9+vein*.75*fl)*uHeat*vec3(1.9,.36,.035)+rim2*vec3(9.,2.2,.3);
-       totalEmissiveRadiance+=uRim*pow(1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.),2.5)*vec3(5.,1.3,.25);`);
+       totalEmissiveRadiance+=(ed*.9+vein*.75*fl)*uHeat*vec3(1.9,.36,.035)+rim2*vec3(9.,2.2,.3);`);
   };
   mat.customProgramCacheKey = () => 'burn' + scale; return mat;
 }

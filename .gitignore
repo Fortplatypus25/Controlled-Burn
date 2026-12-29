@@ -19,3 +19,7 @@ game/assets/hero.glb
 game/assets/hero/hands_*.webp
 # made by tools/county/county.py while it runs
 tools/county/work/
+
+# work files of the people builder
+tools/people/work/
+__pycache__/

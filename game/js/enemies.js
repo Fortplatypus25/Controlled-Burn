@@ -94,7 +94,7 @@ export class Enemy {
     else { this.heat = Math.max(0, this.heat - dt * .08); if (this.char > .04 && Math.random() < dt * 3) fx.smoke(this.rig.at('Spine2', b), c.set(0, .8, 0), .35, 1.4, .2, 0, .8); }
     this.glowH = damp(this.glowH || 0, this.burn > 0 ? 1 : this.char > .05 ? .35 : 0, 2, dt);
   }
-  uni() { for (const u of this.burnU) { u.uBurn.value = clamp(this.char * .85 + (this.burn > 0 ? .12 : 0)); u.uHeat.value = this.gone > 0 ? 1 : this.glowH || 0; u.uGone.value = this.gone; u.uRim.value = this.flash * .9 + clamp(this.heat) * .12; u.uT.value = time.t; } }
+  uni() { for (const u of this.burnU) { u.uBurn.value = clamp(this.char * .85 + (this.burn > 0 ? .12 : 0)); u.uHeat.value = this.gone > 0 ? 1 : this.glowH || 0; u.uGone.value = this.gone; u.uT.value = time.t; } }
   apply(dt, sp) {
     const r = this.rig, P = r.p, run = clamp((sp - 2) / 3); this.ph += dt * (sp < .3 ? .4 : lerp(1.03 * sp / 1.7, 1.43 * sp / 5.2, run)); const mv = clamp(sp / 1.4); copyPose(P, this.k.gun ? A.rifle.k[0][1] : A.guard.k[0][1]); if (mv > 0) { sampleClip('walk', this.ph, tmp); if (run > 0) blend(tmp, sampleClip('run', this.ph, T1), run); if (this.k.gun) blend(tmp, A.rifle.k[0][1], .92, true); blend(P, tmp, mv); }
     if (this.act) { this.actT += dt * (this.actS || 1); if (this.act.k) sampleAct(this.act, this.actT, tmp, this.act === A.tumble || this.act === A.juggle || this.act === A.panic); else copyPose(tmp, this.act); this.actW = Math.min(1, this.actW + dt * 14); blend(P, tmp, this.actW, this.act === A.panic); } else this.actW = 0;

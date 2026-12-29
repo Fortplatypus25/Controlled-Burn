@@ -16,6 +16,7 @@ import { loadHeroTextures } from './hero.js';
 import { inp, pollInput, label, menu, lock, unlock, rumble } from './input.js';
 import { drawControls, tickControls, startSetup, stopSetup, setupBusy, tickSetup, initControls, padStatus } from './controls.js';
 import { SKILLS, prog, has, canBuy, buy, addXp, need, unlockAll, reset, restore, save } from './skills.js';
+import { clearGlow } from './lamps.js';
 import { initAudio, loadSounds, setVol, setHead, vol, sfx, music, mute, tickAudio } from './audio.js';
 const $ = id => document.getElementById(id), a = new V3(), b = new V3(), c = new V3(), UP = new V3(0, 1, 0);
 
@@ -148,7 +149,7 @@ let uiDt = 0, volDt = 0, demoT = 0; const who = [], focus = () => game.mode === 
 export function step(rdt) {
   time.real += rdt; time.real_dt = rdt; uiDt += rdt; pollInput(rdt); const P = game.player; if (menu.open) { if (cur === 'setup') tickSetup(rdt); if (!setupBusy()) tickMenu(rdt); if (cur === 'help') tickControls(rdt); } else { if (inp.p.pause || inp.lostLock || inp.lostPad) { inp.lostLock = false; $('padGone').hidden = !inp.lostPad; inp.lostPad = false; show('pause'); } else if (inp.p.tree) show('tree'); } game.god = O.god || game.mode === 'learn';
   const paused = menu.open && cur !== 'title' && cur !== 'dead' && !(back === 'title'); game.stop -= rdt; game.slowT -= rdt; const sl = game.slowT > 0; grade.slow.value = damp(grade.slow.value, sl ? 1 : 0, sl ? 14 : 4, rdt); time.scale = damp(time.scale, sl ? game.slowTo : 1, sl ? 30 : 7, rdt); const dt = paused ? 0 : rdt * (game.stop > 0 ? .04 : time.scale); time.dt = dt; time.t += dt;
-  if (dt > 0) { for (let i = timers.length; i--;) if ((timers[i].t -= dt) <= 0) { const f = timers[i].f; timers.splice(i, 1); f(); }
+  if (dt > 0) { clearGlow(); for (let i = timers.length; i--;) if ((timers[i].t -= dt) <= 0) { const f = timers[i].f; timers.splice(i, 1); f(); }
     const live = game.mode !== 'title'; if (live && !menu.open || live && P.dead) P.update(dt); else if (!live) { P.p.copy(stage); P.v.set(0, 0, 0); P.yaw = PLACES.title[2]; P.ground = true; P.act = null; P.st = 'move'; P.finish(dt); demoT -= dt; if (demoT < 0) { demoT = rand(1.2, 2.4); const an = PLACES.title[2] + Math.PI + rand(-1.1, 1.1), r = rand(3, 9); a.set(stage.x + Math.sin(an) * r, 0, stage.z + Math.cos(an) * r); a.y = heightAt(a.x, a.z); groundFire(a, rand(.5, 1.3), rand(4, 9)); scorch(a, UP, 3); } }
     for (let i = game.enemies.length; i--;) if (!game.enemies[i].update(dt)) game.enemies.splice(i, 1); tickWaves(dt); tickShots(dt); tickWorld(dt);
     for (const f of fires) for (const e of game.enemies) if (!e.dead && e.p.distanceToSquared(f.p) < f.r * f.r * 1.4) { e.heat += dt * 1.5; if (e.heat > 1) e.ignite(4); } }

@@ -14,6 +14,8 @@ export function lampOn(sw, s) { const h = day.h, d = day.lamps; switch (sw) { ca
 const cells = new Map(); let known = 0; const key = (x, z) => ((z + 2048) >> 5) * 128 + ((x + 2048) >> 5);
 const sort = () => { for (; known < kit.lamps.length; known++) { const l = kit.lamps[known], k = key(l.x, l.z); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(l); } };
 const dyn = Array.from({ length: 220 }, () => ({ x: 0, y: 0, z: 0, r: 1, a: 0, b: 0, c: 0, dir: null, dx: 0, dy: 0, dz: 0, co: -2, ci: 0, w: 0 })); let nd = 0;
+/** called once per simulated step: the lights asked for during a step stay on until the next one, also while the game is paused */
+export function clearGlow() { nd = 0; }
 /** a light for this frame only: place, reach, colour; with a direction and the cosines of its cone for headlights */
 export function glow(x, y, z, r, a, b, c, dx, dy, dz, co, ci) { if (nd >= dyn.length || a + b + c < .01) return; const l = dyn[nd++]; l.x = x; l.y = y; l.z = z; l.r = r; l.a = a; l.b = b; l.c = c; l.co = co ?? -2; l.dx = dx || 0; l.dy = dy || 0; l.dz = dz || 0; l.ci = ci || 0; }
 export const lampInfo = { n: 0, dyn: 0, full: 0 }; const pick = []; let gx = 0, gz = 0;
@@ -23,6 +25,6 @@ const add = (i, l, a, b, c) => { let o = i * 4; const q = l.box; D[o] = l.x; D[o
 export function tickLamps(cam) {
   sort(); const p = cam.position; gx = Math.floor(p.x / C) * C - N * C / 2; gz = Math.floor(p.z / C) * C - N * C / 2; ids.fill(0); cnt.fill(0); lampInfo.full = 0; pick.length = 0; let i = 1;
   for (let k = 0; k < nd; k++) { const l = dyn[k]; l.w = (l.a + l.b + l.c) * l.r / (6 + Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z)); pick.push(l); } pick.sort((a, b) => b.w - a.w); lampInfo.dyn = pick.length;
-  for (const l of pick) { if (i > 150) break; add(i++, l, l.a, l.b, l.c); } pick.length = 0; nd = 0;
+  for (const l of pick) { if (i > 150) break; add(i++, l, l.a, l.b, l.c); } pick.length = 0;
   const inside = lerp(1.5, 1, day.night), k0 = (p.x + 1808) >> 5, k1 = (p.x + 2288) >> 5, j0 = (p.z + 1808) >> 5, j1 = (p.z + 2288) >> 5; for (let j = Math.max(0, j0); j <= Math.min(127, j1); j++) for (let k = Math.max(0, k0); k <= Math.min(127, k1); k++) { const c = cells.get(j * 128 + k); if (c) for (const l of c) { const it = l.of; if (it && (it.gone || it.dark)) continue; const e = Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z); if (l.sw >= 10 && e > 60 || l.sw !== 4 && l.sw < 9 && day.lamps < .01) continue; const o = lampOn(l.sw, l.seed) * (l.sw >= 10 && l.sw !== 13 ? inside : 1.7); if (o < .02) continue; l.o = o; l.w = e - l.r; pick.push(l); } }
   pick.sort((a, b) => a.w - b.w); for (const l of pick) { if (i > 255) break; add(i++, l, l.c[0] * l.o, l.c[1] * l.o, l.c[2] * l.o); } lampInfo.n = i - 1; tLG.needsUpdate = tLD.needsUpdate = true; shared.tLG.value = tLG; shared.tLD.value = tLD; shared.uLG.value.set(gx, gz, 1 / C, 1); }
