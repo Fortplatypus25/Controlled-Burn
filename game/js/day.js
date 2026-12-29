@@ -2,7 +2,7 @@
 // morning mist, hill shadows, reflections, how bright the picture is, and when lamps, windows and headlights are switched on.
 import * as THREE from 'three';
 import { PMREMGenerator } from 'three';
-import { V3, clamp, lerp, renderer, scene, shared, SUN, sun, farShadow, noiseTex, grade, AIR, sunMoved, camera, hemi } from './core.js';
+import { V3, clamp, lerp, renderer, scene, shared, SUN, sun, farShadow, noiseTex, grade, AIR, sunMoved, camera, hemi, eye } from './core.js';
 const U = v => ({ value: v }), { sin, cos, exp, sqrt, max, min, abs, PI } = Math, sm = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 /** h: hour (0..24), len: seconds of play for a whole day, el: height of the sun in degrees, night: 0..1, lamps: 0..1 how dark it is for a lamp's sensor */
 export const day = { h: 15.8, len: 1800, run: true, el: 18, night: 0, lamps: 0, sol: new V3(), moon: new V3(), count: 1, name: 'evening', exposure: 1, fade: 5, fire: 1 };
@@ -82,7 +82,7 @@ function follow() { // colours, computed a few times a second
   // mist: thick at dawn, gone by noon, creeping back in the evening
   const h = day.h, dawn = sm(3.5, 6, h) * (1 - sm(7.2, 10.2, h)), dusk = sm(16, 18.4, h), nt = max(sm(18.5, 21, h), 1 - sm(3, 6, h)); u.uMist.value.set(.00021 + .00020 * dawn + .00006 * dusk, .0007 + .0062 * dawn + .0017 * dusk + .0016 * nt, 1 / (5.2 + 4.5 * dawn + 1.2 * nt));
   // brightness of the picture, like an eye that adapts most of the way
-  const lum = (a, b, d) => a * .2126 + b * .7152 + d * .0722, l = lum(E[0], E[1], E[2]) * (.16 + sinL * .84) + lum(...up) * G; day.exposure = clamp(1.86 * (l + .035) ** -.60, .62, 5.2); day.fire = min(1.15, (1.05 / day.exposure) ** .62);
+  const lum = (a, b, d) => a * .2126 + b * .7152 + d * .0722, l = lum(E[0], E[1], E[2]) * (.16 + sinL * .84) + lum(...up) * G; eye.ref = lerp(.105, .032, day.night); day.exposure = clamp(1.86 * (l + .035) ** -.60, .62, 5.2); day.fire = min(1.15, (1.05 / day.exposure) ** .62);
   day.lamps = 1 - sm(-1.5, 5.5, el); look.star.value = sm(-7, -15, el); set3(look.solC.value, c, 900 * sm(-2.5, 0, el)); set3(look.moonC.value, [.95, .92, .84], .55 * moonUp * lerp(.35, 1, n)); hemi.color.setRGB(up[0], up[1], up[2]); hemi.groundColor.setRGB(gr[0], gr[1], gr[2]); hemi.intensity = .30;
   // clouds keep the red light a little longer than the ground
   const hi = through(5, max(-1, s.y + .012)).map((x, i) => x * E0 * sm(-6.5, -1.5, el)); set3(skyU.cl.value, hi, .34 + .10 * sm(12, 2, el)); set3(skyU.cn.value, hi, .20 + .16 * sm(10, 0, el)); if (kM > 0) { skyU.cl.value.add(v.set(.016, .022, .034).multiplyScalar(n * moonUp)); skyU.cn.value.add(v.set(.008, .011, .018).multiplyScalar(n * moonUp)); } set3(skyU.ca.value, up.map((x, i) => x / PI * [1.02, .98, .92][i]), 1.0); skyU.kM.value = kM; skyU.sol.value.copy(s); skyU.moon.value.copy(day.moon); set3(skyU.nightC.value, night);

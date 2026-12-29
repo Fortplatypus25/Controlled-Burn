@@ -20,7 +20,7 @@ renderer.info.autoReset = false;
 export const scene = new THREE.Scene();       // solid world
 export const fireScene = new THREE.Scene();   // particles, drawn after with soft depth
 export const camera = new THREE.PerspectiveCamera(62, 1, 0.16, 9000);
-export const time = { t: 0, dt: 0, real: 0, scale: 1 };
+export const time = { t: 0, dt: 0, real: 0, real_dt: .016, scale: 1 };
 export const noiseTex = { value: null };
 export const FOG = new THREE.Color(.42, .40, .42);
 scene.fog = new THREE.FogExp2(FOG, .001); // only switches fog on: the shader pieces below work it out from the height of the land
@@ -69,13 +69,18 @@ SC.fog_fragment = '#ifdef USE_FOG\n{vec4 fg=airAt(cameraPosition,vFog);gl_FragCo
 SC.shadowmap_pars_fragment += `
 #if NUM_DIR_LIGHTS>0
 uniform sampler2D tHill;uniform highp sampler2DShadow tFar;uniform mat4 farM;
+/** a soft edge about 8 cm wide without any noise: nine filtered samples weighted like a tent */
+float sunNear(highp sampler2DShadow m,vec2 sz,float bias,vec4 sc){vec3 c=sc.xyz/sc.w;c.z+=bias;if(c.z>1.||any(greaterThan(abs(c.xy-.5),vec2(.5))))return 1.;vec2 u=c.xy*sz,b=floor(u+.5),s=u+.5-b;b=(b-.5)/sz;vec2 w0=4.-3.*s,w2=1.+3.*s,o0=((3.-2.*s)/w0-2.)/sz,o1=((3.+s)/7.)/sz,o2=(s/w2+2.)/sz;
+ float r=w0.y*(w0.x*texture(m,vec3(b+o0,c.z))+7.*texture(m,vec3(b+vec2(o1.x,o0.y),c.z))+w2.x*texture(m,vec3(b+vec2(o2.x,o0.y),c.z)));
+ r+=7.*(w0.x*texture(m,vec3(b+vec2(o0.x,o1.y),c.z))+7.*texture(m,vec3(b+o1,c.z))+w2.x*texture(m,vec3(b+vec2(o2.x,o1.y),c.z)));
+ r+=w2.y*(w0.x*texture(m,vec3(b+vec2(o0.x,o2.y),c.z))+7.*texture(m,vec3(b+vec2(o1.x,o2.y),c.z))+w2.x*texture(m,vec3(b+o2,c.z)));return r/144.;}
 float sunVis(float n,vec4 sc,vec3 w){vec3 c=sc.xyz/sc.w;vec2 e=abs(c.xy-.5)*2.;float k=smoothstep(.84,.97,max(e.x,e.y));if(c.z>1.)k=1.;float f=1.;
  if(k>0.){vec3 q=(farM*vec4(w,1.)).xyz;e=abs(q.xy-.5)*2.;float o=max(e.x,e.y);if(o<1.&&q.z<1.){float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832;vec2 r=vec2(cos(a),sin(a))*FAR_TEXEL;q.z-=.0009;
   f=(texture(tFar,vec3(q.xy+r,q.z))+texture(tFar,vec3(q.xy-r,q.z))+texture(tFar,vec3(q.xy+vec2(-r.y,r.x),q.z))+texture(tFar,vec3(q.xy+vec2(r.y,-r.x),q.z)))*.25;f=mix(f,1.,smoothstep(.88,.99,o));}}
  return mix(n,f,k)*smoothstep(.2,.8,texture2D(tHill,(w.xz+2048.)/4096.).r);}
 #endif
 `.replace(/FAR_TEXEL/g, '.0007');
-SC.lights_fragment_begin = SC.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= sunVis( receiveShadow ? $1 : 1.0, vDirectionalShadowCoord[ i ], cameraPosition - vViewPosition * mat3( viewMatrix ) );');
+SC.lights_fragment_begin = SC.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= sunVis( receiveShadow ? sunNear( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, vDirectionalShadowCoord[ i ] ) : 1.0, vDirectionalShadowCoord[ i ], cameraPosition - vViewPosition * mat3( viewMatrix ) );');
 SC.lights_pars_begin += LAMPS;
 // rooms: up to four boxes (middle and turn; half sizes and heights; share; slopes of the roof). Inside, the light of the sky is replaced by what the rays of gi.js found:
 // the light that arrives at this point from the side it faces, and for polished things the light from the direction they mirror
@@ -101,7 +106,7 @@ uniform vec4 uRm[ 16 ];uniform highp sampler3D tGI;
 #ifndef GI_SO
 #define GI_SO 1.
 #endif
-vec3 giAt( int r, vec3 u, vec3 n ) { vec3 w = n * n, q = vec3( ( float( r ) * 20. + clamp( u.x * 20., .5, 19.5 ) ) / 80., clamp( u.y * 8., .5, 7.5 ) / 48., clamp( u.z, .025, .975 ) ); vec4 o = texture( tGI, q + vec3( 0., n.x > 0. ? 0. : 1. / 6., 0. ) ) * w.x + texture( tGI, q + vec3( 0., n.y > 0. ? 2. / 6. : 3. / 6., 0. ) ) * w.y + texture( tGI, q + vec3( 0., n.z > 0. ? 4. / 6. : 5. / 6., 0. ) ) * w.z; return o.rgb / max( o.a, .02 ); }
+vec3 giAt( int r, vec3 u, vec3 n ) { vec3 w = n * n, q = vec3( ( float( r ) * 20. + clamp( u.x * 20., .5, 19.5 ) ) / 80., clamp( u.y * 8., .5, 7.5 ) / 48., clamp( u.z, .025, .975 ) ); vec4 o = texture( tGI, q + vec3( 0., n.x > 0. ? 0. : 1. / 6., 0. ) ) * w.x + texture( tGI, q + vec3( 0., n.y > 0. ? 2. / 6. : 3. / 6., 0. ) ) * w.y + texture( tGI, q + vec3( 0., n.z > 0. ? 4. / 6. : 5. / 6., 0. ) ) * w.z; vec4 b = texture( tGI, q + vec3( 0., n.x > 0. ? 1. / 6. : 0., 0. ) ) * w.x + texture( tGI, q + vec3( 0., n.y > 0. ? 3. / 6. : 2. / 6., 0. ) ) * w.y + texture( tGI, q + vec3( 0., n.z > 0. ? 5. / 6. : 4. / 6., 0. ) ) * w.z; o += b * .3; return o.rgb / max( o.a, .02 ); }
 #endif
 `;
 SC.lights_fragment_begin += `
@@ -162,20 +167,25 @@ void main(){vec2 d=texture2D(tDist,vUv).xy;d=clamp(d,-.03,.03);vec2 u=vUv+d;
   { tScene: U(sceneRT.texture), tFire: U(fireRT.textures[0]), tDist: U(fireRT.textures[1]), tAO: U(aoRT.texture), aoRes: U(new THREE.Vector2()), useAO: U(1), tAir: U(airRT.texture), useAir: U(1) });
 
 export const grade = { speed: U(0), hurt: U(0), flash: U(0), slow: U(0), exposure: U(1.05) };
-const finalMat = pass(`uniform sampler2D tIn;uniform float t,speed,hurt,flash,slow,exposure,aspect;
+const finalMat = pass(`uniform sampler2D tIn,tEye;uniform float t,speed,hurt,flash,slow,exposure,aspect;
 vec3 aces(vec3 v){v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.);}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 c=vUv-.5;float r=length(c*vec2(aspect*.62,1.));vec3 col=vec3(0.);float ca=.0012+.004*hurt+.0025*slow+.0016*speed;
  float amt=(speed*.055+flash*.02)*smoothstep(.12,.75,r);float j=h(gl_FragCoord.xy+t)*.16;
  for(int i=0;i<6;i++){float k=1.-amt*(float(i)/6.+j);vec2 u=.5+c*k;col+=vec3(texture2D(tIn,u+c*ca*r).r,texture2D(tIn,u).g,texture2D(tIn,u-c*ca*r).b);}col/=6.;
- col*=exposure;col*=1.-smoothstep(.35,1.05,r)*.62;col=aces(col);
+ col*=exposure*texelFetch(tEye,ivec2(0),0).r;col*=1.-smoothstep(.35,1.05,r)*.62;col=aces(col);
  float l=dot(col,vec3(.2126,.7152,.0722));col=mix(col,mix(vec3(l)*vec3(.9,1.,1.12),col,.45),slow*.7);
  col=mix(vec3(l),col,1.10);col=mix(col*vec3(.94,1.0,1.07),col*vec3(1.03,1.,.96),smoothstep(.05,.6,l));
  col+=vec3(.55,.03,.0)*hurt*smoothstep(.25,.85,r);
  col=mix(col*12.92,1.055*pow(max(col,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,col));
  col+=(h(gl_FragCoord.xy+fract(t)*91.)-.5)*.022;gl_FragColor=vec4(col,1.);}`,
-  { tIn: U(compRT.texture), t: U(0), aspect: U(1), ...grade });
+  { tIn: U(compRT.texture), tEye: U(null), t: U(0), aspect: U(1), ...grade });
 
+// the eye: the picture gets brighter in dark places and darker in bright ones, within limits, and takes a moment to do so
+export const eye = { ref: .105, lo: .8, hi: 6.5, snap: 1 }; const eyeRT = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: HF, depthBuffer: false })); let eyeI = 0;
+const eyeMat = pass(`uniform sampler2D tIn,tOld;uniform float exposure,ref,lo,hi,up,dn,j;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+fract(vec2(j,j*1.618)+vec2(float(y)*.37,float(x)*.61)))/vec2(12.,9.);float l=clamp(dot(texture2D(tIn,u).rgb,vec3(.2126,.7152,.0722))*exposure,.0008,1.2),k=1.-1.3*dot(u-.5,u-.5);s+=log(l)*k;w+=k;}float m=exp(s/w),t=clamp(pow(ref/m,.86),lo,hi),o=texture2D(tOld,vec2(.5)).r;gl_FragColor=vec4(mix(o,t,t>o?up:dn),m,0.,1.);}`,
+  { tIn: U(compRT.texture), tOld: U(null), exposure: grade.exposure, ref: U(.09), lo: U(1), hi: U(1), up: U(1), dn: U(1), j: U(0) });
+function adapt() { const u = eyeMat.uniforms, a = eye.snap ? 1 : 0; u.tOld.value = eyeRT[eyeI].texture; eyeI ^= 1; u.ref.value = eye.ref; u.lo.value = eye.lo; u.hi.value = eye.hi; u.up.value = a || 1 - Math.exp(-time.real_dt * 1.1); u.dn.value = a || 1 - Math.exp(-time.real_dt * 2.4); u.j.value = a ? .5 : frame * .618034 % 1; eye.snap = 0; draw(eyeMat, eyeRT[eyeI]); finalMat.uniforms.tEye.value = eyeRT[eyeI].texture; }
 export const fireHook = { march: null }; // set by the volumetric module
 export const fireU = { tDepth: U(sceneRT.depthTexture), res: U(new THREE.Vector2()), near: U(.1), far: U(1), soft: U(1) };
 // Subsurface scattering: skin pixels (alpha 2..3, the fraction is surface shine) are diffused along the screen, red furthest, stopping at depth edges
@@ -230,7 +240,7 @@ export function renderFrame() {
     overU.tSD.value = sceneRT.depthTexture; overU.oN.value = camera.near; overU.oF.value = camera.far; overU.oA.value = over.f; renderer.shadowMap.autoUpdate = scene.matrixWorldAutoUpdate = false; camera.layers.set(over.layer); renderer.setRenderTarget(sssB); renderer.render(scene, camera); camera.layers.set(0); renderer.shadowMap.autoUpdate = scene.matrixWorldAutoUpdate = true; }
   fireU.res.value.set(fireRT.width, fireRT.height);
   renderer.setRenderTarget(fireRT); renderer.setClearColor(0, 0); renderer.clear(); fireHook.march?.(camera, sceneRT.depthTexture); renderer.render(fireScene, camera);
-  draw(compMat, compRT); bloom.render(renderer, null, compRT, 0, false);
+  draw(compMat, compRT); adapt(); bloom.render(renderer, null, compRT, 0, false);
   finalMat.uniforms.t.value = time.real % 100; finalMat.uniforms.aspect.value = camera.aspect; draw(finalMat, null);
 }
 // frame-time governor: trades resolution for smoothness
