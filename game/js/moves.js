@@ -1,7 +1,7 @@
 // Fire traversal: jet flight, phoenix wings, cinder step, flame slide and fire geyser
 import * as THREE from 'three';
 import { scene, camera, V3, clamp, damp, rand, angDiff, noiseTex, time } from './core.js';
-import { fx, light, scorch, groundFire } from './fx.js'; import { raycast, groundAt, moveCapsule, solids } from './world.js';
+import { fx, light, scorch, groundFire } from './fx.js'; import { raycast, groundAt, heightAt, moveCapsule } from './land.js';
 import { inp, rumble } from './input.js'; import { has } from './skills.js'; import { sfx } from './audio.js'; import { game, shake, say } from './state.js'; import { A } from './anim.js';
 const a = new V3(), b = new V3(), c = new V3(), d = new V3(), UP = new V3(0, 1, 0);
 // ---------- wings of fire ----------
@@ -41,14 +41,19 @@ export const movement = {
     const h = inp.h; this.camYaw -= inp.lx * 1.7 * dt; camera.getWorldDirection(d); const look = clamp(Math.asin(clamp(d.y, -1, 1)) + .07 - inp.ly * .30, -1.15, .85); const stall = this.ws < 9.5 && look > 0; this.wpitch = damp(this.wpitch, stall ? -.3 : look, 3.2, dt);
     const da = angDiff(this.wh, this.camYaw), mt = 2.5 * dt; this.wh += clamp(da * (1 - Math.exp(-5 * dt)), -mt, mt); const s = Math.sin(this.wpitch); this.ws = clamp(this.ws + (-30 * s - .012 * this.ws * this.ws + 1.6) * dt, 8.5, 42); this.beat = Math.max(0, (this.beat || 0) - dt * 2.6); this.wlift = damp(this.wlift || 0, 0, 1.8, dt);
     if (inp.p.jump) { if (this.spend(12)) { this.beat = 1; this.wlift = 9; this.ws = Math.min(42, this.ws + 6); sfx.beat(this); rumble(.3, .5, 110); for (const k of [-1, 1]) for (let i = 0; i < 7; i++) fx.puff(this.wings.at(k, rand(.3, 1), rand(1), b), a.set(rand(-1, 1), rand(-7, -3), rand(-1, 1)), rand(.6, 1.1), .5, 1.2); } }
-    const cp = Math.cos(this.wpitch) * this.ws; this.v.set(Math.sin(this.wh) * cp, s * this.ws + this.wlift - 1, Math.cos(this.wh) * cp); if (this.p.y > 58) this.v.y = Math.min(this.v.y, 0); this.yaw = this.wh; moveCapsule(this, dt);
+    const cp = Math.cos(this.wpitch) * this.ws; this.v.set(Math.sin(this.wh) * cp, s * this.ws + this.wlift - 1, Math.cos(this.wh) * cp); if (this.p.y - heightAt(this.p.x, this.p.z) > 150) this.v.y = Math.min(this.v.y, 0); this.yaw = this.wh; moveCapsule(this, dt);
     this.we = (this.we || 0) + dt * (40 + this.ws * 1.6); while (this.we > 1) { this.we--; const k = Math.random() < .5 ? -1 : 1, t = rand(.35, 1); this.wings.at(k, t, rand(.3, 1), b); fx.puff(b, a.copy(this.v).multiplyScalar(.35).add(c.set(rand(-1, 1), rand(-1, .6), rand(-1, 1))), rand(.28, .6), rand(.25, .5), 1.2, .4); if (Math.random() < .22) fx.embers(b, .2, 1, 1); if (Math.random() < .06) fx.smoke(b, null, .7, 1.5, .2, .3, .5); } light(this.mid, 14, 12);
     if (has('phoenix')) for (const e of game.enemies) { if (e.dead || (this.winged.get(e) || 0) > this.t) continue; if (e.mid.distanceToSquared(this.mid) < 6.5) { this.winged.set(e, this.t + 1); e.hit({ dmg: 22, dir: b.copy(this.v).setY(0).normalize().clone(), kb: 14, up: 9, heat: 1.1, heavy: 1 }); game.combo++; game.comboT = 3; fx.explosion(e.mid.clone(), 1); sfx.blow(e, { heavy: 1 }); sfx.boom(e.mid, .5); shake(.3, .7); } }
     if (this.ground) { this.st = 'move'; this.sprint = h.sprint; this.act = null; for (let i = 0; i < 8; i++) fx.puff(this.p, b.set(rand(-4, 4), rand(0, 2), rand(-4, 4)), .9, .5); if (this.ws > 24 && has('comet')) { this.y0 = this.p.y + 9; this.diveLand(); say('Comet Landing', ''); } else { sfx.land(this, 9); this.play(A.land, 1.5); } }
     else if (this.wall && this.t > .25) { const n = this.wall, into = -(Math.sin(this.wh) * n.x + Math.cos(this.wh) * n.z); if (into < .72 && !(h.sprint && has('wallrun'))) { b.set(Math.sin(this.wh) + n.x * (into + .12), 0, Math.cos(this.wh) + n.z * (into + .12)); this.wh = Math.atan2(b.x, b.z); this.ws *= Math.exp(-1.2 * dt); fx.sparks(this.mid, 1, 4); return; } this.st = 'move'; if (h.sprint && has('wallrun') && this.wallTop > this.p.y + 1.2) { this.st = 'wall'; this.t = 0; this.wn = this.wall.clone(); this.up = Math.abs(this.v.x * this.wn.x + this.v.z * this.wn.z) > this.ws * .7; } else this.v.set(this.wall.x * 5, 3, this.wall.z * 5); }
   },
   // ---------- cinder step: burn away here, re-form there ----------
-  findMark() { camera.getWorldDirection(d); const h = raycast(camera.position, d, 70); if (!h || !h.b || h.b.y1 < 1.5 || h.p.distanceTo(this.p) < 5) { this.zp = null; return; } const s = h.b, z = this.zp ||= new V3(); if (s.y1 - h.p.y < 9 || h.n.y > .5) { z.set(clamp(h.p.x, s.x0 + .5, s.x1 - .5), s.y1, clamp(h.p.z, s.z0 + .5, s.z1 - .5)); if (s.x1 - s.x0 < 1) z.x = (s.x0 + s.x1) / 2; if (s.z1 - s.z0 < 1) z.z = (s.z0 + s.z1) / 2; this.zTop = 1; } else { z.copy(h.p).addScaledVector(h.n, .5); this.zTop = 0; } },
+  /** where Cinder Step would lead: onto the roof or ledge in view, through a window, or against a high wall */
+  findMark() {
+    if ((this.mk = (this.mk || 0) + 1) % 2) return; camera.getWorldDirection(d); const h = raycast(camera.position, d, 80), s = h?.b; if (!s || s.tree !== undefined || s.y1 - heightAt(h.p.x, h.p.z) < 1.5 || h.p.distanceTo(this.p) < 5) { this.zp = null; return; }
+    if (this.mk % 20 < 2) this.roofed = !!raycast(this.mid, UP, 7); const z = this.zp ||= new V3(); if (h.n.y > .5) { z.copy(h.p); this.zTop = 1; return; } const x = h.p.x - h.n.x * .45, q = h.p.z - h.n.z * .45, top = groundAt(x, q, 1e9, .05);
+    if (this.roofed || h.n.y < -.5) { z.copy(h.p).addScaledVector(h.n, .6); z.y = groundAt(z.x, z.z, Math.min(h.p.y, this.p.y + 3)); this.zTop = 1; } else if (top - h.p.y < 9 && top > h.p.y - .4) { z.set(x, top, q); this.zTop = 1; } else { z.copy(h.p).addScaledVector(h.n, .5); this.zTop = 0; }
+  },
   step() {
     if (this.stepC > 0) return; const e = this.aimTarget(.09, 34); camera.getWorldDirection(d); const to = new V3(); let top = 0;
     if (e) { a.copy(e.p).sub(this.p).setY(0).normalize(); const back = !raycast(b.copy(e.mid), a, 2.2); to.copy(e.p).addScaledVector(a, back ? 1.6 : -1.6); top = e.p.y - groundAt(to.x, to.z, e.p.y + .3) < .4 ? 1 : 0; }

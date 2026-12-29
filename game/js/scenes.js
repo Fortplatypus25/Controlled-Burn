@@ -9,7 +9,7 @@ export function makeScenes() { for (const n of NAT) { const [w, h, d] = scanSize
   for (const n of USED) need(n);
   // warm bulbs on a wire between two points 11 m apart
   model('bulbs', k => { const n = 13, w = 11; for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = (t - .5) * w, y = -.9 * 4 * t * (1 - t); if (k.D) k.cyl(x, y - .055, 0, .017, .05, 6, L.plast, T.black); k.bulb(x, y - .095, 0, k.D > 1 ? .036 : .05, T.warm, 0); } for (const x of [-3, 3]) k.light(x, -.9, 0, WARM.map(v => v * .55), 7.5, 0); }, { big: false, d: [20, 60, 260], sh: 0 });
-  model('skel', k => { }, { d: [1, 2, 3] }); }
+}
 /** nothing solid and no road within r metres */
 export const free = (x, z, r, road = r) => { if (solids.near(x - r, z - r, x + r, z + r, []).some(b => b.y1 > heightAt(b.x, b.z) + .1 && x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1)) return false; const q = nearRoad(x, z, road + 8); return !q || q.d > q.r.hw + road; };
 const S = (n, x, z, r = 0, o = {}) => put(n, x, z, r, o), C1 = (...c) => ({ col: [c, [1, 1, 1], [1, 1, 1], [1, 1, 1]] });

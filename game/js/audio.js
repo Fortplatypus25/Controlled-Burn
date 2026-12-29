@@ -110,7 +110,7 @@ function fires() {
 // ---------- the city around the square ----------
 let bed = null, cityT = 5, dripT = 3; const FAR = { siren: 2, horn: 4, heli: 1, gust: 4, creak: 2, rollthunder: 1 };
 function city(dt) {
-  if (!bed && buf.city && awake()) { bed = [-.75, .75].map((pan, i) => loop('bed', { pan, take: i, bus: 'amb', amp: 0, free: 1 })); bed.forEach(v => v.want = 1); } if (bed) { const h = clamp(ear.p.y / 30); for (const v of bed) { v.want = 1 + h * .5; to(v.g.gain, v.base * v.amp, .3); } }
+  return; if (!bed && buf.city && awake()) { bed = [-.75, .75].map((pan, i) => loop('bed', { pan, take: i, bus: 'amb', amp: 0, free: 1 })); bed.forEach(v => v.want = 1); } if (bed) { const h = clamp(ear.p.y / 30); for (const v of bed) { v.want = 1 + h * .5; to(v.g.gain, v.base * v.amp, .3); } }
   if ((cityT -= dt) < 0) { cityT = rand(7, 18); let r = rand(14), n = 'gust'; for (const k in FAR) if ((r -= FAR[k]) < 0) { n = k; break; } play(n, { bus: 'amb', pan: rand(-.6, .6), g: n === 'rollthunder' ? -3 : 0, r: rand(.93, 1.06) }); }
   if ((dripT -= dt) < 0) { dripT = rand(1.5, 6); if (ear.p.y < 9) { const a = rand(6.28), d = rand(4, 11); play('drip', { p: q2.set(ear.p.x + Math.sin(a) * d, rand(1, 4), ear.p.z + Math.cos(a) * d), bus: 'amb', g: 4, w: 2 }); } }
 }

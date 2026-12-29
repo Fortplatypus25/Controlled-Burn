@@ -4,7 +4,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { scene, V3, rand, clamp, lerp, damp, angDiff, time, burnable, camera } from './core.js';
 import { fx, light, scorch } from './fx.js';
 import { Rig, A, S, mkPose, sampleClip, sampleAct, blend, clips, Ragdoll, copyPose } from './anim.js';
-import { moveCapsule, raycast, groundAt, heatProps, hurtProp, props } from './world.js';
+import { moveCapsule, raycast, groundAt, heightAt, heatProps, hurtProp, props } from './world.js';
 import { game, shake, pop, hitstop } from './state.js';
 import { has } from './skills.js';
 import { sfx } from './audio.js';
@@ -28,7 +28,7 @@ export class Enemy {
     this.kind = kind; const k = this.k = KINDS[kind]; const m = SkeletonUtils.clone(src.soldier); m.traverse(o => { if (o.isMesh) { const M = o.material.clone(); M.color.set(k.tint).multiplyScalar(/isor/.test(o.name) ? .3 : 1.25); M.roughness = /isor/.test(o.name) ? .15 : .62; M.metalness = /isor/.test(o.name) ? .3 : .22; if (/isor/.test(o.name)) { M.emissive.set(k.gun ? 0x1060ff : k.armor ? 0xff2a10 : 0x20a0ff); M.emissiveMap = null; M.emissiveIntensity = .55; } o.material = burnable(M, 2.2); } });
     this.rig = new Rig(m, { flip: true, scale: k.scale * rand(.97, 1.03) }); scene.add(this.rig.root); this.burnU = this.rig.meshes.map(q => q.material.userData.burn);
     this.w = weapon(k); this.w.scale.setScalar(k.scale); scene.add(this.w);
-    this.p = new V3(x, y ?? groundAt(x, z, 40), z); this.v = new V3(); this.r = .38 * k.scale; this.h = 1.8 * k.scale; this.ground = true; this.yaw = rand(6.28); this.hp = this.max = k.hp; this.st = 'chase'; this.t = 0; this.ph = Math.random(); this.cool = rand(.4, 2); this.heat = 0; this.burn = 0; this.char = 0; this.guard = k.armor ? 60 * k.scale : 0; this.act = null; this.actT = 0; this.actW = 0; this.e = 0; this.strafe = Math.random() < .5 ? -1 : 1; this.flash = 0; this.show = 0; this.juggle = 0; this.dead = false; this.gone = 0; this.spawn = .5; this.apply(0, 0);
+    this.p = new V3(x, y ?? groundAt(x, z, heightAt(x, z) + .6), z); this.v = new V3(); this.r = .38 * k.scale; this.h = 1.8 * k.scale; this.ground = true; this.yaw = rand(6.28); this.hp = this.max = k.hp; this.st = 'chase'; this.t = 0; this.ph = Math.random(); this.cool = rand(.4, 2); this.heat = 0; this.burn = 0; this.char = 0; this.guard = k.armor ? 60 * k.scale : 0; this.act = null; this.actT = 0; this.actW = 0; this.e = 0; this.strafe = Math.random() < .5 ? -1 : 1; this.flash = 0; this.show = 0; this.juggle = 0; this.dead = false; this.gone = 0; this.spawn = .5; this.apply(0, 0);
     fx.smoke(this.p.clone().setY(this.p.y + 1), null, 2, 1.6, .5);
   }
   get mid() { return this._m ||= new V3(), this._m.copy(this.p).setY(this.p.y + this.h * .55); }

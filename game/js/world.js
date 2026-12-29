@@ -1,181 +1,131 @@
-// City block, static collision, rigid-body props and heat spread
-import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { scene, V3, rand, clamp, noiseTex, burnable, reflU, noMirror, time, FOG } from './core.js';
-import { fx, light, lamps, scorch, groundFire } from './fx.js';
-import { sfx } from './audio.js';
-
-const tl = new THREE.TextureLoader(); const A = './assets/';
-export const load = (f, srgb, rep = true) => new Promise((ok, no) => tl.load(A + f, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; ok(t); }, undefined, () => no(new Error('Could not load ' + f))));
-export const mats = {};
-export async function loadMats(tick) {
-  await Promise.all(['asphalt', 'concrete', 'brick', 'metal', 'wood', 'facade'].map(async n => { const [c, nn, r] = await Promise.all([load(n + '_c.jpg', 1), load(n + '_n.jpg'), load(n + '_r.jpg')]); tick();
-    mats[n] = { map: c, normalMap: nn, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1 }; }));
-  mats.facade.emissiveMap = await load('facade_e.jpg', 1); mats.facade.emissive = new THREE.Color(1, 1, 1); mats.facade.emissiveIntensity = 2.6;
+// Loose things and wreckage. Trash cans, crates, mailboxes, cones and chairs stand still until something hits them; then the physics engine takes over.
+// Wood burns through and falls apart, tanks of gas blow up. Far behind the player everything is quietly put back where it stood.
+import * as THREE from 'three'; import * as CANNON from 'cannon-es';
+import { scene, V3, rand, clamp, time } from './core.js';
+import { fx, light, scorch, groundFire } from './fx.js'; import { sfx } from './audio.js'; import { game } from './state.js';
+import { moveInst, burnInst } from './kit.js'; import { world } from './place.js'; import { stir } from './leaves.js'; import { scare } from './birds.js'; import { pushStems } from './plants.js';
+import { phys, G, heightAt, groundAt, addSolid, delSolid, moveSolid, boxSolid, streamBodies, raycast } from './land.js';
+const { sin, cos, hypot, abs, max, min } = Math, UP = new V3(0, 1, 0);
+// ---------- what things are made of: kilograms, how much they take, stuff, and how hard they must be hit to come loose (change of speed in m/s) ----------
+const FUEL = { wood: 1, straw: 1.6, plast: .7, cloth: .8, rubber: 1.6, veg: .1 }, K = (kg, hp, stuff, hold = 0) => ({ kg, hp, stuff, hold, fuel: FUEL[stuff] || 0 });
+const KINDS = { s_bin: K(9, 60, 'metal'), s_bin_old: K(9, 60, 'metal'), crates: K(34, 24, 'wood'), barrel: K(22, 34, 'metal'), pallets: K(46, 34, 'wood'), tyres: K(38, 99, 'rubber'), lawnchairs: K(6, 16, 'plast'), bbq: K(18, 40, 'metal'), barrow: K(16, 60, 'metal'), cart: K(18, 60, 'metal'), newsbox: K(28, 60, 'metal', 2),
+  doghouse: K(28, 26, 'wood'), bike: K(13, 60, 'metal'), s_picnic: K(48, 44, 'wood'), bench: K(60, 60, 'wood', 3), mailbox: K(10, 22, 'wood', 2.5), mailbox2: K(12, 30, 'metal', 2.5), mailboxes: K(40, 40, 'wood', 3), stopsign: K(16, 90, 'metal', 5), parkmeter: K(24, 90, 'metal', 6), speakerpost: K(14, 60, 'metal', 4),
+  streetlamp: K(150, 300, 'metal', 9), yardlamp: K(160, 90, 'wood', 9), phonebooth: K(140, 70, 'glass', 6), s_hydrant: K(120, 200, 'metal', 10), propane: K(160, 46, 'metal', 5), gaspump: K(170, 70, 'metal', 8), icebox: K(180, 120, 'metal', 4), vending: K(240, 120, 'metal', 5), payair: K(40, 80, 'metal', 5), dumpster: K(420, 400, 'metal', 2),
+  dish: K(60, 60, 'metal', 6), swingset: K(60, 90, 'metal', 5), hoop: K(70, 90, 'metal', 7), tent: K(8, 14, 'cloth', 3), chopblock: K(40, 70, 'wood'), woodpile: K(160, 60, 'wood', 3), haywagon: K(420, 90, 'wood', 4), rowboat: K(70, 50, 'wood'), trough: K(60, 90, 'metal'), handpump: K(30, 90, 'metal', 6), birdbath: K(50, 30, 'stone', 1),
+  scarecrow: K(9, 14, 'cloth', 2), deerstand: K(120, 70, 'wood', 6), lumber: K(320, 90, 'wood', 5), logs: K(600, 160, 'wood', 6), bale: K(210, 120, 'straw', 1.2), conesign: K(4, 60, 'plast'), cones: K(4, 60, 'plast'), pumpkins: K(12, 9, 'veg'), patio: K(20, 24, 'plast'), clothesline: K(40, 60, 'metal', 5), tyreswing: null, lostdog: null,
+  grave: K(180, 200, 'stone', 5), graveb: K(180, 200, 'stone', 5), gravec: K(180, 200, 'stone', 5), grave2: K(220, 200, 'stone', 5), grave3: K(260, 200, 'stone', 5), porchthings: K(12, 24, 'plast'), bootsrack: K(6, 20, 'cloth'), oldcamp: null, junk: K(90, 90, 'metal', 1), backstop: null,
+  s_sofa: K(46, 40, 'cloth'), s_tv: K(22, 18, 'glass'), s_chair_w: K(6, 18, 'wood'), s_armchair: K(30, 30, 'cloth'), s_table_long: K(26, 34, 'wood'), s_carton: K(4, 10, 'plast'), s_suitcase: K(6, 20, 'cloth'), s_basket: K(2, 10, 'wood'), s_bucket: K(2, 60, 'metal'), s_toolbox: K(9, 80, 'metal'), s_toolcart: K(40, 80, 'metal'), s_jerry: K(16, 16, 'metal'), s_drum: K(24, 60, 'metal'), s_drum_red: K(26, 26, 'metal'),
+  s_barrier: K(30, 60, 'plast'), s_chest2: K(30, 34, 'wood'), s_cement: K(25, 30, 'stone'), s_tub: K(20, 90, 'metal'), s_boombox: K(5, 16, 'plast'), s_milkcrate: K(2, 30, 'plast'), s_planter: K(26, 26, 'stone'), s_gasbottle: K(28, 28, 'metal'), s_aircon: K(34, 60, 'metal', 1), s_plastchair: K(4, 20, 'plast'), s_guitar: K(2, 8, 'wood'), s_ladder: K(9, 60, 'metal'), s_football: K(.6, 99, 'rubber'), s_waterer: K(12, 60, 'metal') };
+const SIGNS = /^(r_|y_|danger|campsign|vista)/, BOOM = { s_drum_red: .7, s_gasbottle: .55, s_jerry: .4 }, ROUND = /^(s_bin|barrel|s_drum|s_gasbottle|tyres|s_bucket|chopblock|bale|s_football)/;
+const kindOf = n => KINDS[n] !== undefined ? KINDS[n] : SIGNS.test(n) ? K(9, 40, n[0] === 'y' ? 'wood' : 'metal', 3) : null;
+// ---------- every loose thing has a small record; only those near the player are looked at ----------
+export const props = [], all = []; const cells = new Map(), key = (x, z) => ((z + 2048) >> 4) * 256 + ((x + 2048) >> 4); let beat = 0;
+const _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new V3(), _s = new V3(), _v = new V3(), _u = new V3();
+function record(it) {
+  const k = kindOf(it.name); if (!k || it.p) return it.p || null; const b = it.m.bb, s = it.s;
+  const p = { it, k, kind: k.stuff === 'wood' ? 'crate' : 'barrel', s: clamp(max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * s * .8, .35, 2.4), home: it.M.clone(), c: new V3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2), e: new V3((b[3] - b[0]) / 2 * s, (b[4] - b[1]) / 2 * s, (b[5] - b[2]) / 2 * s),
+    m: { position: new V3(), quaternion: new THREE.Quaternion() }, b: null, hp: k.hp, heat: 0, burn: 0, lit: false, dead: false, moved: false, em: 0, boom: it.m.info.boom || BOOM[it.name] || 0 };
+  it.M.decompose(_p, p.m.quaternion, _s); p.m.position.copy(p.c).applyMatrix4(it.M); it.p = p; all.push(p); cell(p); for (const o of it.solids) touchable(p, o); return p;
 }
-// Per-building variation + rain wetness + wall grime, all in world space
-const weather = (m, o = {}) => { m.onBeforeCompile = s => { s.uniforms.tNz = noiseTex;
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;vWn=mat3(modelMatrix)*normal;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec3 vWn;uniform sampler2D tNz;')
-    .replace('#include <color_fragment>', `#include <color_fragment>
-     vec3 gn=texture2D(tNz,(abs(vWn.y)>.5?vW.xz:vec2(vW.x+vW.z,vW.y))*.021).rgb;float base=(1.-smoothstep(0.,2.6,vW.y))*step(abs(vWn.y),.5);
-     diffuseColor.rgb*=mix(.66,1.18,gn.r)*mix(1.,.62,base*gn.g*1.4);float up=step(.5,vWn.y);float wet=up*smoothstep(.42,.62,gn.r);diffuseColor.rgb*=mix(1.,.55,wet);`)
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.14,wet);')
-    .replace('#include <normal_fragment_maps>', 'vec3 nG=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nG,wet*.85));'); }; m.customProgramCacheKey = () => 'weather'; return m; };
-
-export const solids = []; // axis-aligned boxes: {x0,y0,z0,x1,y1,z1}
-export const phys = new CANNON.World({ gravity: new CANNON.Vec3(0, -18, 0) }); phys.broadphase = new CANNON.SAPBroadphase(phys); phys.allowSleep = true; phys.solver.iterations = 9;
-phys.defaultContactMaterial.friction = .45; phys.defaultContactMaterial.restitution = .12;
-export const G = { STATIC: 1, PROP: 2, RAG: 4, PLAYER: 8 };
-const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), collisionFilterGroup: G.STATIC, collisionFilterMask: -1 }); ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0); phys.addBody(ground);
-
-const batches = {};
-function quadPush(b, p, n, uv) { const o = b.p.length / 3; for (const q of p) b.p.push(...q); for (let i = 0; i < 4; i++) b.n.push(...n); for (const q of uv) b.u.push(...q); b.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-/** box by centre-bottom; uv = metres per texture tile */
-export function box(mat, x, y, z, w, h, d, uv = 4, solid = true, topMat = null, off = 0) {
-  const b = batches[mat] ||= { p: [], n: [], u: [], i: [] }, t = topMat ? (batches[topMat] ||= { p: [], n: [], u: [], i: [] }) : b;
-  const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, y0 = y, y1 = y + h, s = 1 / uv, f = mat === 'facade';
-  const W = f ? Math.max(1, Math.round(w * s * 4)) / 4 : w * s, D = f ? Math.max(1, Math.round(d * s * 4)) / 4 : d * s, H0 = off, H1 = off + (f ? Math.max(1, Math.round(h * s * 4)) / 4 : h * s);
-  quadPush(b, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], [[off, H0], [off + W, H0], [off + W, H1], [off, H1]]);
-  quadPush(b, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], [[off, H0], [off + W, H0], [off + W, H1], [off, H1]]);
-  quadPush(b, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], [[off + .25, H0], [off + .25 + D, H0], [off + .25 + D, H1], [off + .25, H1]]);
-  quadPush(b, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], [[off + .25, H0], [off + .25 + D, H0], [off + .25 + D, H1], [off + .25, H1]]);
-  const q = topMat ? .25 : s; quadPush(t, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], [[x0 * q, -z1 * q], [x1 * q, -z1 * q], [x1 * q, -z0 * q], [x0 * q, -z0 * q]]);
-  if (y0 > .1) quadPush(b, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], [[x0 * s, z0 * s], [x1 * s, z0 * s], [x1 * s, z1 * s], [x0 * s, z1 * s]]);
-  if (solid) solidBox(x, y, z, w, h, d);
+function cell(p) { const k = key(p.m.position.x, p.m.position.z); if (p.key === k) return; if (p.key !== undefined) { const l = cells.get(p.key), i = l.indexOf(p); if (i >= 0) l.splice(i, 1); } let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(p); p.key = k; }
+/** walking into light things pushes them over */
+function touchable(p, o) { o.touch = (c, v) => { if (p.k.hold > v || p.k.kg > 60 || v < 2.2) return; wake(p); const d = _v.copy(p.m.position).sub(c.p).setY(0).normalize(); p.b.velocity.x += d.x * v * .7; p.b.velocity.z += d.z * v * .7; p.b.velocity.y += v * .16; sfx.knock(p.kind, p.m.position, v / 16); }; }
+export function initProps() { for (const it of world.props) record(it); }
+/** loose things within r metres */
+export function nearProps(x, z, r, out = []) {
+  out.length = 0; const a = (x - r + 2048) >> 4, b = (x + r + 2048) >> 4, c = (z - r + 2048) >> 4, d = (z + r + 2048) >> 4;
+  for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const l = cells.get(j * 256 + i); if (l) for (const p of l) if (!p.dead && hypot(p.m.position.x - x, p.m.position.z - z) < r + p.s) out.push(p); } return out;
 }
-function solidBox(x, y, z, w, h, d) { const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, y0 = y, y1 = y + h;
-  { solids.push({ x0, y0, z0, x1, y1, z1 }); const B = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), collisionFilterGroup: G.STATIC, collisionFilterMask: G.PROP | G.RAG }); B.position.set(x, y + h / 2, z); B.aabbNeedsUpdate = true; /* or its outline stays at the origin and things fall through */ phys.addBody(B); }
+const awake = new Set(), burning = new Set(), restless = new Set();
+/** hands a thing over to the physics engine */
+export function wake(p) {
+  if (p.b) { p.b.wakeUp(); return p.b; } if (p.dead) return null; const { it, k, e } = p; for (const o of it.solids) delSolid(o); if (p.box) delSolid(p.box); p.moved = true; restless.add(p);
+  if (awake.size > 44) { let far = null, fd = 0; for (const q of awake) { const d = q.m.position.distanceToSquared(game.player.p); if (d > fd) { fd = d; far = q; } } if (far) rest(far); }
+  const b = p.b = new CANNON.Body({ mass: k.kg, collisionFilterGroup: G.PROP, collisionFilterMask: G.STATIC | G.PROP | G.RAG | G.CAR, linearDamping: .06, angularDamping: .18, allowSleep: true, sleepSpeedLimit: .35, sleepTimeLimit: .7 });
+  if (it.name === 'bale') { const q = new CANNON.Quaternion(); q.setFromEuler(0, 0, Math.PI / 2); b.addShape(new CANNON.Cylinder(e.y, e.y, e.x * 2, 12), new CANNON.Vec3(), q); }
+  else if (ROUND.test(it.name)) b.addShape(new CANNON.Cylinder(min(e.x, e.z), min(e.x, e.z), e.y * 2, 9)); else b.addShape(new CANNON.Box(new CANNON.Vec3(max(e.x, .03), max(e.y, .03), max(e.z, .03))));
+  b.position.copy(p.m.position); b.quaternion.copy(p.m.quaternion); b.p = p; phys.addBody(b);
+  b.addEventListener('collide', ev => { const v = abs(ev.contact.getImpactVelocityAlongNormal()); if (v > 2.4 && time.t - (p.kn || 0) > .12) { p.kn = time.t; sfx.knock(p.kind, p.m.position, v / 14); } if (v > 9) p.later = max(p.later || 0, v * 1.7); });
+  p.box = addSolid(boxSolid(p.m.position.x, p.m.position.y - e.y, p.m.position.z, max(e.x, .06), p.m.position.y + e.y, max(e.z, .06), 0, { prop: p, touch: (c, v) => { wake(p); _v.copy(p.m.position).sub(c.p).setY(0).normalize(); const f = min(1, 26 / k.kg) * max(v, .6) * .55; p.b.velocity.x += _v.x * f; p.b.velocity.z += _v.z * f; } }));
+  awake.add(p); if (it.m.lights.length) it.dark = true; return b;
 }
-function building(x, z, w, d, h, mat, o = 0) {
-  const uv = mat === 'facade' ? 13.6 : 5; box('concrete', x, 0, z, w + .5, 1.1, d + .5, 4, false); solidBox(x, 0, z, w, 1.1, d); box(mat, x, 1.1, z, w, h - 1.1, d, uv, true, 'concrete', o);
-  box('concrete', x, h * .62, z, w + .6, .35, d + .6, 4, false); box('concrete', x, h - .5, z, w + .7, .5, d + .7, 4, false, null);
-  const t = .35, ph = .9; for (const s of [-1, 1]) { box('concrete', x, h, z + s * (d / 2 - t / 2), w, ph, t, 4); box('concrete', x + s * (w / 2 - t / 2), h, z, t, ph, d - t * 2, 4); }
-  const r = (a) => rand(-a, a); // rooftop machinery and stair hut
-  box('brick', x + w * .22, h, z - d * .2, 3.4, 2.8, 3, 3); for (let i = 0; i < 2; i++) box('metal', x - w * .24 + r(1), h, z + d * (.24 - i * .42) + r(.6), 2.4, 1.3, 1.7, 2.4);
-  box('metal', x - w * .05, h, z + d * .1, .35, 3.6, .35, 2, false); box('metal', x - w * .05, h + 3.6, z + d * .1, .9, .5, .9, 1.4, false);
-  for (const s of [-1, 1]) if (h > 9) { for (let y = 5; y < h - 3; y += 4.2) box('metal', x + s * (w / 2 + .65), y, z + d * .22, 1.3, .12, 4.2, 2); }
+/** the thing lies still again: from now on it costs nothing */
+function rest(p) { if (!p.b) return; phys.removeBody(p.b); p.b = null; awake.delete(p); }
+function sync(p) {
+  const { it, b } = p; p.m.position.copy(b.position); p.m.quaternion.copy(b.quaternion); _m.compose(p.m.position, p.m.quaternion, _s.setScalar(it.s)); _m.multiply(_n.makeTranslation(-p.c.x, -p.c.y, -p.c.z)); moveInst(it, _m); cell(p);
+  if (b.aabbNeedsUpdate) b.updateAABB(); const l = b.aabb.lowerBound, u = b.aabb.upperBound, o = p.box; o.hx = max(.05, (u.x - l.x) / 2 - .02); o.hz = max(.05, (u.z - l.z) / 2 - .02); o.y0 = l.y; o.y1 = u.y; moveSolid(o, p.m.position.x, p.m.position.z);
 }
-export const lampPos = [];
-export const ARENA = 58; export const BRAZIER = new V3(0, 3.5, 0);
-export function buildCity() {
-  // four blocks round a plaza; roofs step up so every height is reachable
-  building(-34, -34, 24, 22, 17, 'facade'); building(-8, -38, 18, 15, 11, 'brick'); building(15, -37, 20, 16, 23, 'facade', .5); building(41, -33, 20, 22, 14, 'brick');
-  building(-39, -5, 15, 22, 12, 'brick'); building(-37, 25, 18, 24, 21, 'facade', .25); building(40, -3, 16, 24, 26, 'facade', .75); building(38, 26, 20, 20, 13, 'brick');
-  building(-10, 39, 22, 15, 15, 'facade', .5); building(15, 39, 19, 14, 10, 'brick');
-  // plaza podium, stairs and monument
-  box('concrete', 0, 0, 0, 13, .5, 13, 4); box('concrete', 0, .5, 0, 8, .5, 8, 4); box('concrete', 0, 1, 0, 2.6, 2.2, 2.6, 2.6);
-  box('metal', -.55, 3.2, -.55, .55, 7.5, .55, 2.4); box('metal', .55, 3.2, .55, .55, 9.5, .55, 2.4); box('metal', .55, 3.2, -.55, .55, 5.5, .55, 2.4); box('metal', -.55, 3.2, .55, .55, 4, .55, 2.4); box('metal', 0, 3.2, 0, 1.3, .25, 1.3, 1.3);
-  // elevated rail line crossing the square
-  box('concrete', 0, 8.6, -19, 100, .9, 5.4, 5); for (const s of [-1, 1]) box('metal', 0, 9.5, -19 + s * 2.55, 100, .8, .14, 3); for (const x of [-45, -24, -6, 12, 30, 47]) { box('concrete', x, 0, -19, 1.6, 8.6, 1.6, 4); box('concrete', x, 7.5, -19, 2.6, 1.1, 5, 4, false); }
-  for (const s of [-.8, .8]) box('metal', 0, 9.5, -19 + s, 100, .16, .12, 2, false);
-  // tower crane: a high place to launch from
-  box('metal', 23, 0, 19, 1.7, 32, 1.7, 1.7); box('metal', 12, 30.5, 19, 46, 1, 1, 1.6); box('concrete', 34, 28.2, 19, 3, 2.3, 2, 3); box('metal', -8, 21, 19, .12, 9.5, .12, 1, false); box('metal', -8, 20, 19, 1.6, 1, 1.6, 2);
-  // kerbs, barriers, containers, dumpsters
-  for (const [x, z, w, d] of [[-24, 9, 5, 32], [27, -4, 7, 24], [2, 29.4, 48, 4], [2, -27.6, 48, 5]]) box('concrete', x, 0, z, w, .16, d, 3);
-  for (const [x, z, r] of [[-12, 13, 0], [-15.4, 13, 0], [11, -9, 1], [11, -12.6, 1], [13, 12, 0], [-13, -11, 1]]) { box('concrete', x, 0, z, r ? .7 : 3, .35, r ? 3 : .7, 3); box('concrete', x, .35, z, r ? .34 : 2.9, .7, r ? 2.9 : .34, 3); }
-  for (const [x, z, r, y] of [[-20.5, -11, 0, 0], [-20.5, -8.2, 0, 0], [-19.6, -9.6, 0, 2.6], [20, 6, 1, 0]]) { box('metal', x, y, z, r ? 2.5 : 6.1, 2.6, r ? 6.1 : 2.5, 2.6); }
-  for (const [x, z] of [[-27.5, 13], [27.5, 9], [5, -29.4], [-29.5, -21]]) { box('metal', x, .16, z, 2.2, 1.25, 1.2, 2.2); box('metal', x, 1.41, z, 2.3, .09, 1.3, 2.2, false); }
-  for (const [x, z] of [[-20, 20], [20, -13], [-9, 27.6], [14, 27.6], [-21, -3], [25, 2], [-12, -26], [20, -26]]) { box('metal', x, 0, z, .17, 6.2, .17, 1); const s = Math.abs(x) > Math.abs(z) ? [-Math.sign(x), 0] : [0, -Math.sign(z)]; box('metal', x + s[0] * .8, 6.1, z + s[1] * .8, s[0] ? 1.8 : .12, .12, s[1] ? 1.8 : .12, 1, false); lampPos.push(new V3(x + s[0] * 1.6, 6.05, z + s[1] * 1.6)); }
-  for (const s of [-1, 1]) { box('concrete', s * 56, 0, 0, 3, 7, 110, 5); box('concrete', 0, 0, s * 56, 110, 7, 3, 5); } // edge walls
-  for (const [n, b] of Object.entries(batches)) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i);
-    const m = new THREE.Mesh(g, weather(new THREE.MeshStandardMaterial({ ...mats[n], color: n === 'metal' ? 0x9fb0b8 : n === 'facade' ? 0xe8e4da : 0xffffff, normalScale: new THREE.Vector2(1.1, 1.1) }))); m.castShadow = m.receiveShadow = true; scene.add(m); }
-  for (const p of lampPos) { const c = new THREE.Color(1, .72, .42); lamps.push({ p: p.clone().add(new V3(0, -.4, 0)), i: 24, r: 17, col: c, lamp: 1 }); }
-  const bulb = new THREE.InstancedMesh(new THREE.BoxGeometry(.55, .1, .55), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 9, 4.6) }), lampPos.length); lampPos.forEach((p, i) => bulb.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z))); scene.add(bulb);
-  skyline(); wetGround();
+const HID = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
+function hide(p) { rest(p); if (p.box) { delSolid(p.box); p.box = null; } for (const o of p.it.solids) delSolid(o); HID.setPosition(p.m.position.x, -900, p.m.position.z); moveInst(p.it, HID); burning.delete(p); p.dead = true; restless.add(p); p.it.dark = true; }
+/** back to where it stood at the beginning */
+export function putBack(p) {
+  rest(p); if (p.box) { delSolid(p.box); p.box = null; } moveInst(p.it, p.home); burnInst(p.it, 0, 0, 0, 0, 0, 0); p.it.M.decompose(_p, p.m.quaternion, _s); p.m.position.copy(p.c).applyMatrix4(p.it.M); cell(p);
+  if (p.moved || p.dead) for (const o of p.it.solids) { delSolid(o); addSolid(o); } p.hp = p.k.hp; p.heat = p.burn = 0; p.lit = p.dead = p.moved = false; p.it.dark = false; burning.delete(p); restless.delete(p);
 }
-function skyline() { // distant towers with lit windows
-  const N = 120, g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); const m = new THREE.MeshStandardMaterial({ color: 0x20262c, roughness: .8, emissive: 0xffffff, emissiveIntensity: 1.6 });
-  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;varying float wS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP=(instanceMatrix*vec4(position,1.)).xyz;wS=instanceMatrix[3].x*.37+instanceMatrix[3].z*.71;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;varying float wS;').replace('#include <emissivemap_fragment>', 'vec2 q=vec2((wP.x+wP.z)*.42,wP.y*.31);vec2 c=floor(q),f=fract(q);float h=fract(sin(dot(c+floor(wS),vec2(12.98,78.23)))*43758.5);float fl=fract(sin(c.y*7.7+floor(wS))*917.3);float on=step(.74-.25*step(.8,fl),h)*step(.2,f.x)*step(f.x,.8)*step(.25,f.y)*step(f.y,.75);totalEmissiveRadiance*=on*mix(vec3(1.,.58,.26),vec3(.55,.8,1.),step(.93,h))*(.25+h*.6);'); };
-  const I = new THREE.InstancedMesh(g, m, N), M = new THREE.Matrix4(); for (let i = 0; i < N; i++) { const a = i / N * 6.283 * 3 + rand(.1), r = 82 + (i % 3) * 38 + rand(18), w = rand(12, 24), h = rand(18, 44) + (i % 3) * 16 + (i % 11 === 0 ? 42 : 0); M.makeScale(w, h, rand(12, 24)).setPosition(Math.cos(a) * r, -1, Math.sin(a) * r); I.setMatrixAt(i, M); } I.frustumCulled = false; scene.add(I);
+export function resetProps() { for (const p of [...restless]) putBack(p); }
+const HOT = [], kindle = p => { if (!p.lit && (p.k.fuel || p.boom)) { burning.add(p); restless.add(p); } };
+export const hooks = { blast: null, heat: null, pump: null };
+/** heat for everything within r metres: loose things here, grass, trees and houses through the hook */
+export function heatProps(p, r, amt) { for (const o of nearProps(p.x, p.z, r, HOT)) { const d = o.m.position.distanceTo(p); if (d < r + o.s) { o.heat += amt * (1 - clamp(d / (r + o.s)) * .6); kindle(o); } } hooks.heat?.(p, r, amt); }
+/** imp: change of speed in m/s for something of 15 kg */
+export function hurtProp(p, dmg, imp) {
+  if (p.dead) return; if (imp) { const l = imp.length(), k = clamp(15 / p.k.kg, .05, 1.25); if (l > p.k.hold && l * k > .25) { const b = wake(p); if (b) { b.velocity.x += imp.x * k; b.velocity.y += imp.y * k; b.velocity.z += imp.z * k; b.angularVelocity.x += rand(-4, 4) * k; b.angularVelocity.y += rand(-3, 3) * k; b.angularVelocity.z += rand(-4, 4) * k; } } }
+  const st = p.k.stuff; p.hp -= dmg; if (p.heat > 0) kindle(p); if (p.hp <= 0) { if (p.boom) explodeProp(p); else if (st === 'metal' || st === 'rubber') p.hp = p.k.hp * .5; else breakProp(p); }
 }
-function wetGround() {
-  const m = new THREE.MeshStandardMaterial({ ...mats.asphalt, color: new THREE.Color(2.6, 2.6, 2.7), normalScale: new THREE.Vector2(.5, .5) });
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, reflU, { tNz: noiseTex });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec4 vR;uniform mat4 reflM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;vR=reflM*vec4(vW,1.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;varying vec4 vR;uniform sampler2D tRefl,tNz;uniform float reflOn;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-       vec3 g1=texture2D(tNz,vW.xz*.017).rgb,g2=texture2D(tNz,vW.xz*.09).rgb;float pn=g1.r*.7+g2.g*.2+g2.b*.1;float damp_=smoothstep(.38,.56,pn);float pud=smoothstep(.55,.60,pn);
-       vec2 a=abs(vW.xz);float ln=0.;float wear=smoothstep(.35,.6,g2.b*.6+g2.g*.4);
-       ln+=step(abs(vW.z+13.),.09)*step(.45,fract(vW.x*.16));ln+=step(abs(abs(vW.x)-17.6),.07)*step(a.y,24.);
-       ln+=step(abs(vW.z-20.5),1.6)*step(.5,fract(vW.x*.8))*step(a.x,15.);
-       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.35,.32),clamp(ln,0.,1.)*wear*.8);diffuseColor.rgb*=mix(.75,1.25,g1.g);diffuseColor.rgb*=mix(1.,.5,damp_)*mix(1.,.55,pud);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.42,damp_),.05,pud);')
-      .replace('#include <normal_fragment_maps>', 'vec3 nG=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nG,max(damp_*.45,pud*.97)));')
-      .replace('#include <opaque_fragment>', `vec3 vd=normalize(vViewPosition);float F=.045+.955*pow(1.-clamp(dot(vd,nG),0.,1.),5.);float w2=max(pud,damp_*.42);
-       vec2 pert=(normal-nG).xy*.10+(g2.gb-.5)*.006;vec2 ru=vR.xy/vR.w+pert;float lod=mix(4.2,.4,pud);vec3 R=textureLod(tRefl,ru,lod).rgb;
-       if(pud<.9){R=(R+textureLod(tRefl,ru+vec2(0.,.03),lod).rgb+textureLod(tRefl,ru-vec2(0.,.03),lod).rgb+textureLod(tRefl,ru+vec2(0.,.07),lod+.6).rgb)*.25;}
-       outgoingLight=mix(outgoingLight,min(R,vec3(14.)),clamp(F*1.5+.06,0.,1.)*w2*reflOn);\n#include <opaque_fragment>`); };
-  const g = new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 84, uv.getY(i) * 84);
-  const me = noMirror(new THREE.Mesh(g, m)); me.receiveShadow = true; scene.add(me);
+function explodeProp(p) { if (p.dead) return; const c = p.m.position.clone(), w = p.boom; hide(p); explode(c, w, p.k.kg > 100 ? 1 : 0); chunks(c, 5 + w * 6 | 0, 'metal', .6, 8 + w * 4); if (p.it.name === 'gaspump') hooks.pump?.(p, c); }
+const BITSOF = { straw: 'straw', glass: 'glass', stone: 'stone', veg: 'veg', plast: 'scrap', cloth: 'scrap' };
+function breakProp(p) {
+  if (p.dead) return; const c = p.m.position.clone(), hot = p.lit, s = p.s, kind = BITSOF[p.k.stuff] || 'wood'; hide(p); if (kind === 'wood') sfx.crack(c); else sfx.knock('barrel', c, .5); chunks(c, clamp(4 + s * 6, 5, 14) | 0, kind, hot ? .5 : p.burn, 3.6, s);
+  if (hot) { fx.sparks(c, 24, 5); fx.embers(c, .5, 12, 3); fx.puff(c, UP, 1.5); _p.copy(c).setY(groundAt(c.x, c.z, c.y)); groundFire(_p, .8, 5); hooks.heat?.(_p, 1.6, 1); } fx.smoke(c, null, 1.1, 1.4, .25);
 }
-// ---------- collision queries ----------
-const inv = v => Math.abs(v) < 1e-6 ? 1e6 : 1 / v;
-export function raycast(o, d, max, pad = 0) { // d normalised
-  let best = max, hit = null; const ix = inv(d.x), iy = inv(d.y), iz = inv(d.z);
-  for (const b of solids) { let a = (b.x0 - pad - o.x) * ix, c = (b.x1 + pad - o.x) * ix, t0 = Math.min(a, c), t1 = Math.max(a, c), ax = 0; a = (b.y0 - pad - o.y) * iy; c = (b.y1 + pad - o.y) * iy; let q = Math.min(a, c); if (q > t0) { t0 = q; ax = 1; } t1 = Math.min(t1, Math.max(a, c)); a = (b.z0 - pad - o.z) * iz; c = (b.z1 + pad - o.z) * iz; q = Math.min(a, c); if (q > t0) { t0 = q; ax = 2; } t1 = Math.min(t1, Math.max(a, c));
-    if (t1 >= Math.max(t0, 0) && t0 < best && t0 > 0) { best = t0; hit = { t: t0, n: new V3(ax === 0 ? -Math.sign(d.x) : 0, ax === 1 ? -Math.sign(d.y) : 0, ax === 2 ? -Math.sign(d.z) : 0), b }; } }
-  if (d.y < 0) { const t = (pad - o.y) / d.y; if (t > 0 && t < best) { best = t; hit = { t, n: new V3(0, 1, 0), b: null }; } }
-  if (hit) hit.p = new V3().copy(o).addScaledVector(d, hit.t); return hit;
+/** Everything that blows up: gas tanks, pumps, drums, cars. w = 1 is a farm's propane tank. big adds the fireball that rolls into the sky */
+export function explode(c, w = 1, big = 0, who = null) {
+  const r = 2.2 + w * 1.7, g = groundAt(c.x, c.z, c.y + .5); fx.explosion(c, r);
+  if (big) { fx.explosion(_u.copy(c).setY(c.y + r * .7), r * .8); for (let i = 0; i < 10 * w; i++) fx.puff(_p.set(c.x + rand(-1, 1) * r * .5, c.y + rand(0, 1) * r, c.z + rand(-1, 1) * r * .5), _v.set(rand(-2, 2), rand(5, 12) * w, rand(-2, 2)), rand(1.6, 3) * w, rand(1, 1.8), 1.1); }
+  _p.set(c.x, g, c.z); scorch(_p, UP, r * 2.4); sfx.boom(c, .75 + w * .35); sfx.burstBarrel(c); light(c, 60 * w, 16 + w * 12, .7);
+  for (let i = 0; i < 3 + w * 4; i++) { const a = rand(6.28), q = rand(.5, r * 1.3), x = c.x + cos(a) * q, z = c.z + sin(a) * q; _p.set(x, groundAt(x, z, c.y + .3), z); groundFire(_p, rand(.6, 1.2), rand(4, 9)); }
+  shock(c, r * 2, w); hooks.heat?.(c, r * 1.5, 2.2); const at = c.clone(); game.later(.06, () => hooks.blast?.(at, r * 2.1 + w, 46 + w * 40, 12 + w * 5, who));
 }
-export function groundAt(x, z, y, r = .25) { let g = 0; for (const b of solids) if (b.y1 <= y + .5 && b.y1 > g && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) g = b.y1; return g; }
-const STEP = .55;
-/** Move an upright capsule. c: {p,v,r,h}. Fills c.ground, c.wall (normal), c.wallTop. */
-export function moveCapsule(c, dt, usePropColl = true) {
-  const n = Math.max(1, Math.ceil(c.v.length() * dt / .28)), s = dt / n; const was = c.ground; c.ground = false; c.wall = null;
-  for (let k = 0; k < n; k++) {
-    c.p.addScaledVector(c.v, s); const r = c.r, step = was || c.v.y <= .1 ? STEP : .12;
-    const each = b => { if (c.p.x < b.x0 - r || c.p.x > b.x1 + r || c.p.z < b.z0 - r || c.p.z > b.z1 + r || c.p.y > b.y1 || c.p.y + c.h < b.y0) return;
-      const cx = clamp(c.p.x, b.x0, b.x1), cz = clamp(c.p.z, b.z0, b.z1); let dx = c.p.x - cx, dz = c.p.z - cz, d = Math.hypot(dx, dz); if (d >= r) return;
-      if (c.p.y >= b.y1 - step && c.v.y <= .5) { if (d < r * .8) { c.p.y = b.y1; if (c.v.y < 0) { c.vyHit = c.v.y; c.v.y = 0; } c.ground = true; } return; }
-      if (c.p.y + c.h - b.y0 < .5 && c.v.y > 0) { c.p.y = b.y0 - c.h; c.v.y = 0; return; }
-      if (d < 1e-4) { const e = [c.p.x - b.x0, b.x1 - c.p.x, c.p.z - b.z0, b.z1 - c.p.z], i = e.indexOf(Math.min(...e)); dx = i === 0 ? -1 : i === 1 ? 1 : 0; dz = i === 2 ? -1 : i === 3 ? 1 : 0; c.p.x += dx * (e[i] + r); c.p.z += dz * (e[i] + r); } else { dx /= d; dz /= d; c.p.x += dx * (r - d); c.p.z += dz * (r - d); }
-      const vn = c.v.x * dx + c.v.z * dz; if (vn < 0) { c.v.x -= dx * vn; c.v.z -= dz * vn; } if (!b.prop) { const had = c.wall; c.wall = (had || new V3()).set(dx, 0, dz); c.wallTop = had ? Math.max(c.wallTop, b.y1) : b.y1; c.wallBot = b.y0; } };
-    for (const b of solids) each(b); if (usePropColl) for (const p of props) if (!p.dead && p.aabb) each(p.aabb);
-    if (c.p.y <= 0) { c.p.y = 0; if (c.v.y < 0) { c.vyHit = c.v.y; c.v.y = 0; } c.ground = true; }
-    if (was && !c.ground && c.v.y <= 0) { const g = groundAt(c.p.x, c.p.z, c.p.y, .1); if (c.p.y - g < .35) { c.p.y = g; c.ground = true; } }
-  }
-  c.p.x = clamp(c.p.x, -53.5, 53.5); c.p.z = clamp(c.p.z, -53.5, 53.5);
+/** what a pressure wave does to the living world: leaves fly, grass bends, birds leave */
+export function shock(c, r, w = 1) { stir(c, r * 1.7, 9 + w * 4); scare(c, 70 + w * 60); pushStems(c, r * 1.5, 1.4); }
+// ---------- splinters, sheet metal, glass, straw: light enough to need no physics engine ----------
+const NB = 90, BITS = {}, bits = []; const jag = (g, a) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + sin(p.getX(i) * 91 + p.getY(i) * 57 + p.getZ(i) * 33) * .5 * a[0], p.getY(i) + sin(p.getX(i) * 71 + p.getZ(i) * 47 + 1) * .5 * a[1], p.getZ(i) + sin(p.getY(i) * 39 + p.getX(i) * 83 + 2) * .5 * a[2]); g.computeVertexNormals(); return g; };
+function makeBits() {
+  const box = (x, y, z, n = 1) => new THREE.BoxGeometry(x, y, z, 1, n, 1), M = (c, r, m, o = {}) => new THREE.MeshStandardMaterial({ color: new THREE.Color(...c), roughness: r, metalness: m, ...o }), two = { side: THREE.DoubleSide };
+  const S = { wood: [jag(box(.13, .8, .035, 3), [.05, .10, .015]), M([.30, .19, .10], .82, 0)], metal: [jag(new THREE.PlaneGeometry(.34, .30, 3, 3), [.03, .03, .16]), M([.42, .42, .42], .42, .9, two)], glass: [jag(new THREE.CircleGeometry(.07, 3), [.05, .05, .01]), M([.55, .66, .62], .06, 0, { ...two, transparent: true, opacity: .55 })], stone: [jag(new THREE.IcosahedronGeometry(.13, 1), [.05, .05, .05]), M([.40, .37, .33], .95, 0)],
+    straw: [jag(box(.30, .06, .16, 2), [.08, .03, .05]), M([.55, .42, .18], .95, 0)], veg: [jag(new THREE.IcosahedronGeometry(.08, 1), [.06, .05, .05]), M([.78, .26, .03], .6, 0)], scrap: [jag(new THREE.PlaneGeometry(.24, .2, 2, 2), [.05, .05, .08]), M([.34, .33, .31], .7, 0, two)], brick: [jag(box(.2, .065, .1, 1), [.02, .012, .02]), M([.30, .105, .065], .92, 0)] };
+  for (const k in S) { const m = new THREE.InstancedMesh(S[k][0], S[k][1], NB); m.count = 0; m.castShadow = k !== 'glass'; m.receiveShadow = true; m.frustumCulled = false; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NB * 3).fill(1), 3); scene.add(m); BITS[k] = m; }
 }
-// ---------- physics props ----------
-export const props = []; const debris = []; let boxG, barG, barM, woodM, metM, chunkG;
-export function initProps() {
-  boxG = new RoundedBoxGeometry(1, 1, 1, 2, .035); barG = new THREE.LatheGeometry([[0, -.5], [.30, -.5], [.32, -.47], [.30, -.44], [.30, -.18], [.325, -.16], [.30, -.13], [.30, .13], [.325, .16], [.30, .18], [.30, .44], [.32, .47], [.30, .5], [.27, .47], [0, .47]].map(a => new THREE.Vector2(...a)), 22);
-  woodM = () => burnable(new THREE.MeshStandardMaterial({ ...mats.wood, color: 0xffeedd }), .9); barM = () => burnable(new THREE.MeshStandardMaterial({ ...mats.metal, color: 0xd8301c }), .7); metM = new THREE.MeshStandardMaterial({ ...mats.concrete }); chunkG = new RoundedBoxGeometry(1, 1, 1, 1, .12); resetProps();
+/** pieces that fly off. burn 0..1: how charred they are and whether they still flame */
+export function chunks(c, n, kind = 'wood', burn = 0, speed = 5, s = 1, col = null) {
+  if (!BITS.wood) makeBits(); if (!BITS[kind]) kind = 'wood'; const spread = min(s, 1.5) * .45;
+  for (let i = 0; i < n; i++) { if (bits.length > 260) bits.shift(); bits.push({ kind, p: new V3(c.x + rand(-1, 1) * spread, c.y + rand(-.4, .6) * spread, c.z + rand(-1, 1) * spread), v: new V3(rand(-1, 1) * speed, rand(.3, 1.3) * speed, rand(-1, 1) * speed), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(6), rand(6), rand(6))), w: new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), wv: rand(4, 14), s: rand(.55, 1.25) * clamp(s, .6, 1.4), sy: rand(.6, 1.3), age: 0, life: rand(9, 18), burn, col, still: false }); }
 }
-const _s = new V3();
-export function addProp(kind, x, y, z, s = 1) {
-  const crate = kind === 'crate', m = new THREE.Mesh(crate ? boxG : barG, crate ? woodM() : barM()); m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m);
-  const b = new CANNON.Body({ mass: crate ? 14 * s ** 3 : 16, shape: crate ? new CANNON.Box(new CANNON.Vec3(s / 2, s / 2, s / 2)) : new CANNON.Cylinder(.31, .31, 1, 10), collisionFilterGroup: G.PROP, collisionFilterMask: -1, linearDamping: .08, angularDamping: .2, allowSleep: true, sleepSpeedLimit: .3, sleepTimeLimit: .6 });
-  b.position.set(x, y + s / 2, z); b.quaternion.setFromEuler(0, crate ? rand(-.25, .25) : 0, 0); phys.addBody(b); const p = { kind, m, b, s, hp: crate ? 40 : 18, heat: 0, burn: 0, lit: false, e: 0, aabb: { prop: 1 } }; b.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 3) sfx.knock(kind, m.position, v / 14); if (v > 15) p.hitLater = Math.max(p.hitLater || 0, v * 1.6); }); props.push(p); return p;
+const FLOAT = { scrap: 1.6, straw: 1.6 }, FLAT = { wood: 1, metal: 1, glass: 1, scrap: 1 };
+function tickBits(dt) {
+  if (!BITS.wood) return; for (const k in BITS) BITS[k].n = 0;
+  for (let i = bits.length; i--;) { const b = bits[i]; b.age += dt; if (b.age > b.life) { bits.splice(i, 1); continue; }
+    if (!b.still) { b.v.y -= 17 * dt; b.v.multiplyScalar(Math.exp(-(FLOAT[b.kind] || .12) * dt)); b.p.addScaledVector(b.v, dt); _q.setFromAxisAngle(b.w, b.wv * dt); b.q.premultiply(_q); const g = groundAt(b.p.x, b.p.z, b.p.y + .2, 0) + .03;
+      if (b.p.y < g && b.v.y < 0) { b.p.y = g; b.v.y *= -.32; b.v.x *= .55; b.v.z *= .55; b.wv *= .5; if (abs(b.v.y) < .7) { b.still = true; if (FLAT[b.kind]) { _u.set(0, 0, 1).applyQuaternion(b.q); _q.setFromUnitVectors(_u, UP); b.q.premultiply(_q); } } } }
+    if (b.burn > .3 && b.kind !== 'metal' && Math.random() < dt * 5 * (1 - b.age / b.life)) fx.flame(b.p, _u.set(0, .5, 0), rand(.25, .55), .45); const m = BITS[b.kind]; if (m.n >= NB) continue; const f = clamp((b.life - b.age) * 1.2) * b.s; _m.compose(b.p, b.q, _s.set(f, f * b.sy, f)); m.setMatrixAt(m.n, _m);
+    const d = 1 - clamp(b.burn + (b.burn > .3 ? b.age / b.life * .6 : 0)) * .93, C = b.col; m.instanceColor.setXYZ(m.n++, d * (C ? C[0] : 1), d * (C ? C[1] : 1), d * (C ? C[2] : 1)); }
+  for (const k in BITS) { const m = BITS[k]; m.count = m.n; m.visible = m.n > 0; if (m.n) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; } }
 }
-export function resetProps() { for (const p of props) { scene.remove(p.m); phys.removeBody(p.b); p.m.material.dispose(); } props.length = 0;
-  for (const [x, z, n] of [[-9, 9, 3], [10, 8, 2], [-17, 3, 3], [15, -4, 2], [-5, -11, 2], [7, 17, 3], [-22, 23, 2], [21, 24, 2]]) for (let i = 0; i < n; i++) addProp('crate', x + (i % 2) * 1.15, i > 1 ? 1.12 : .1, z + (i > 1 ? 0 : rand(-.3, .3)), 1.08);
-  for (const [x, z] of [[-11, 10.5], [12, 9], [-15, -6], [9, -14], [18, 14], [-3, 21], [-18, 18], [3, -9.5], [17.5, 1], [-34, -34]]) addProp('barrel', x, x < -30 ? 17.1 : .1, z); }
-export function heatProps(p, r, amt) { for (const o of props) { const d = o.m.position.distanceTo(p); if (d < r) o.heat += amt * (1 - d / r * .6); } }
-export const hooks = { blast: null };
-export function hurtProp(p, dmg, imp, at) { if (p.dead) return; p.hp -= dmg; if (imp) { p.b.wakeUp(); p.b.applyImpulse(new CANNON.Vec3(imp.x, imp.y, imp.z).scale(p.b.mass), new CANNON.Vec3(rand(-.2, .2), rand(.1, .3), rand(-.2, .2))); } if (p.hp <= 0) breakProp(p); }
-function breakProp(p) { if (p.dead) return; p.dead = true; scene.remove(p.m); phys.removeBody(p.b); const c = p.m.position.clone(); p.m.material.dispose();
-  if (p.kind === 'barrel') { fx.explosion(c, 3.2); scorch(new V3(c.x, groundAt(c.x, c.z, c.y) , c.z), new V3(0, 1, 0), 7); sfx.boom(c, 1); sfx.burstBarrel(c); for (let i = 0; i < 4; i++) { const a = rand(6.28), q = new V3(c.x + Math.cos(a) * rand(.5, 2.4), 0, c.z + Math.sin(a) * rand(.5, 2.4)); q.y = groundAt(q.x, q.z, c.y + .3); groundFire(q, rand(.6, 1.1), rand(4, 8)); } setTimeout(() => hooks.blast?.(c, 6, 60, 13), 60); chunks(c, 5, 'metal', p.burn, 9); }
-  else { sfx.crack(c); chunks(c, 9, 'wood', Math.max(p.burn, p.lit ? .35 : 0), 4.5, p.s); if (p.lit) { fx.sparks(c, 30, 5); fx.embers(c, .5, 14, 3); fx.puff(c, new V3(0, 1, 0), 1.6); const q = c.clone(); q.y = groundAt(c.x, c.z, c.y); groundFire(q, .8, 5); sfx.ignite(c); } fx.smoke(c, null, 1.1, 1.4, .25); } }
-export function chunks(c, n, kind, burn = 0, speed = 5, s = 1) {
-  for (let i = 0; i < n; i++) { while (debris.length > 42) kill(debris[0]); const w = kind === 'wood', a = w ? [rand(.08, .2) * s, rand(.5, .95) * s, .07] : kind === 'metal' ? [rand(.15, .4), rand(.2, .5), .05] : [rand(.1, .32), rand(.08, .25), rand(.1, .3)];
-    const m = new THREE.Mesh(chunkG, w ? woodM() : kind === 'metal' ? barM() : metM); m.scale.set(...a); m.castShadow = true; if (m.material.userData.burn) { m.material.userData.burn.uBurn.value = burn; m.material.userData.burn.uHeat.value = burn > 0 ? 1 : 0; }
-    const b = new CANNON.Body({ mass: 2, shape: new CANNON.Box(new CANNON.Vec3(...a.map(v => v / 2))), collisionFilterGroup: G.PROP, collisionFilterMask: G.STATIC | G.PROP, angularDamping: .2, linearDamping: .05, sleepSpeedLimit: .4, sleepTimeLimit: .4 }); b.position.set(c.x + rand(-.4, .4) * s, c.y + rand(-.3, .4) * s, c.z + rand(-.4, .4) * s); b.quaternion.setFromEuler(rand(6), rand(6), rand(6)); b.velocity.set(rand(-1, 1) * speed, rand(.3, 1.3) * speed, rand(-1, 1) * speed); b.angularVelocity.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)); phys.addBody(b); scene.add(m); debris.push({ m, b, age: 0, life: rand(6, 10), burn, a }); } }
-function kill(d) { const i = debris.indexOf(d); if (i >= 0) debris.splice(i, 1); scene.remove(d.m); phys.removeBody(d.b); if (d.m.material !== metM) d.m.material.dispose(); }
-const _p = new V3(), _u = new V3();
+// ---------- once per frame ----------
+const NEAR = [];
 export function tickWorld(dt) {
-  phys.step(1 / 60, dt, 3);
-  for (let i = props.length; i--;) { const p = props[i]; if (p.hitLater && !p.dead) { const v = p.hitLater; p.hitLater = 0; hurtProp(p, v, null); } if (p.dead) { props.splice(i, 1); continue; } p.m.position.copy(p.b.position); p.m.quaternion.copy(p.b.quaternion); if (p.b.aabbNeedsUpdate) p.b.updateAABB(); const l = p.b.aabb.lowerBound, u = p.b.aabb.upperBound; Object.assign(p.aabb, { x0: l.x + .03, y0: l.y, z0: l.z + .03, x1: u.x - .03, y1: u.y - .01, z1: u.z - .03 });
-    if (p.m.position.y < -5) { p.dead = true; scene.remove(p.m); phys.removeBody(p.b); continue; }
-    if (!p.lit) { p.heat = Math.max(0, p.heat - dt * .12); if (p.heat > 1) { p.lit = true; sfx.ignite(p.m.position); } }
-    const B = p.m.material.userData.burn; B.uT.value = time.t; if (!p.lit) { B.uBurn.value = Math.max(B.uBurn.value, p.heat * .12); continue; }
-    p.burn += dt / (p.kind === 'crate' ? 11 : 2.6); B.uBurn.value = clamp(p.burn * 1.3); B.uHeat.value = 1; const k = clamp(p.burn * 6 + .25) * clamp((1.25 - p.burn) * 2.5);
-    p.e += dt * 17 * k; while (p.e > 1) { p.e--; const s = p.s * .5; _p.set(rand(-s, s), rand(-.2, s), rand(-s, s)).applyQuaternion(p.m.quaternion).add(p.m.position); fx.flame(_p, _u.set(p.b.velocity.x * .5, rand(.4, 1.2) + p.b.velocity.y * .5, p.b.velocity.z * .5), rand(.8, 1.5) * p.s, .6, 1.05); if (Math.random() < .13) fx.smoke(_p.setY(_p.y + 1), _u.set(0, 1.6, 0), 1, 3, .42, .5, .5); if (Math.random() < .25) fx.embers(p.m.position, .5, 1, 4); }
-    light(_p.copy(p.m.position).setY(p.m.position.y + 1.2), 9 * k, 11); for (const o of props) if (o !== p && !o.lit && o.m.position.distanceToSquared(p.m.position) < 3.4) o.heat += dt * .5 * k;
-    if (p.burn > 1) breakProp(p); }
-  for (const d of [...debris]) { d.age += dt; d.m.position.copy(d.b.position); d.m.quaternion.copy(d.b.quaternion); const B = d.m.material.userData.burn; if (B) { B.uT.value = time.t; B.uHeat.value = d.burn > 0 ? clamp(1.2 - d.age / d.life) : 0; if (d.burn > 0) { B.uBurn.value = clamp(d.burn + d.age / d.life * .7); if (Math.random() < dt * 7 * (1 - d.age / d.life)) fx.flame(d.m.position, _u.set(0, .5, 0), rand(.3, .6), .45); } B.uGone.value = clamp((d.age - d.life + 1.2) / 1.2); } else d.m.scale.set(...d.a).multiplyScalar(clamp((d.life - d.age) * 2)); if (d.age > d.life || d.m.position.y < -3) kill(d); }
+  streamBodies(); phys.step(1 / 60, dt, 3); beat++; const P = game.player.p;
+  if (beat % 8 === 1) { nearProps(P.x, P.z, 24, NEAR); props.length = 0; props.push(...NEAR); for (const l of [awake, burning]) for (const p of l) if (!props.includes(p)) props.push(p); }
+  for (const p of awake) { const b = p.b; if (p.later) { const v = p.later; p.later = 0; hurtProp(p, v, null); if (p.dead) continue; } if (b.sleepState === 2) { p.idle = (p.idle || 0) + dt; if (p.idle > 1.5) rest(p); continue; } p.idle = 0; sync(p); if (p.m.position.y < heightAt(p.m.position.x, p.m.position.z) - 6) hide(p); }
+  for (const p of burning) { if (p.dead) { burning.delete(p); continue; } const c = p.m.position, b = p.it.m.bb;
+    if (!p.lit) { p.heat = max(0, p.heat - dt * .1); if (p.heat <= 1) { if (p.heat <= 0) burning.delete(p); continue; } p.lit = true; sfx.ignite(c); }
+    p.burn += dt / (p.boom ? 3.4 : (p.k.stuff === 'straw' ? 46 : 13) + p.k.kg * .05); const k = clamp(p.burn * 6 + .25) * clamp((1.25 - p.burn) * 2.5); burnInst(p.it, p.c.x, b[1], p.c.z, clamp(p.burn * 2.6) * hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * 1.1, k, 0);
+    if (hypot(c.x - P.x, c.z - P.z) < 90) { p.em += dt * 15 * k * clamp(p.s, .5, 1.6); while (p.em > 1) { p.em--; _p.set(rand(-1, 1) * p.e.x, rand(-.4, 1) * p.e.y, rand(-1, 1) * p.e.z).applyQuaternion(p.m.quaternion).add(c); fx.flame(_p, _u.set(0, rand(.4, 1.2), 0), rand(.7, 1.4) * clamp(p.s, .6, 1.5), .6, 1.05); if (Math.random() < .14) fx.smoke(_p.setY(_p.y + .9), _u.set(0, 1.6, 0), 1.1, 3, p.k.stuff === 'rubber' ? .7 : .4, .5, .5); if (Math.random() < .2) fx.embers(c, .5, 1, 4); } }
+    light(_p.copy(c).setY(c.y + .9), 10 * k * clamp(p.s, .6, 1.6), 12); if (beat % 12 === 0) { hooks.heat?.(c, 1 + p.s * .7, .5 * k); for (const o of nearProps(c.x, c.z, 1.6 + p.s, HOT)) if (o !== p && !o.lit) { o.heat += .16 * k; kindle(o); } }
+    if (p.burn > 1) { if (p.boom) explodeProp(p); else breakProp(p); } }
+  if (beat % 90 === 0) for (const p of restless) { const h = p.home.elements; if (hypot(h[12] - P.x, h[14] - P.z) > 230 && (p.dead || hypot(p.m.position.x - P.x, p.m.position.z - P.z) > 230)) { putBack(p); break; } }
+  tickBits(dt);
 }
-export const lash = {}; // (kept for hooks)
+/** what is still burning near a place, for the player to breathe in and for the sound */
+export const lit = burning; export const worldInfo = () => ({ all: all.length, near: props.length, awake: awake.size, burning: burning.size, bits: bits.length, moved: restless.size, bodies: phys.bodies.length });
+export { raycast, groundAt, heightAt, phys, G }; export { moveCapsule, solids } from './land.js';

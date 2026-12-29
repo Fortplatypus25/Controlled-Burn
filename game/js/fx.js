@@ -1,7 +1,7 @@
 // Fire, smoke, sparks, scorch marks and fire lighting
 import * as THREE from 'three';
-import { scene, fireScene, camera, time, V3, rand, clamp, lerp, fireU, noiseTex, noMirror, quality } from './core.js';
-import { covers, splat, beginSplats } from './volume.js';
+import { scene, fireScene, camera, time, V3, rand, clamp, lerp, fireU, noiseTex, quality } from './core.js';
+import { covers, splat, beginSplats } from './volume.js'; import { glow } from './lamps.js'; import { heightAt, normalAt } from './land.js'; import { maps, HGLSL, scorchGround } from './terrain.js'; import { wind } from './plants.js';
 export const T = { BURST: 0, FLAME: 1, SMOKE: 2, SPARK: 3, GLOW: 4, HAZE: 5, RING: 6, ASH: 7 };
 const MAX = 2600, P = [], pool = [];
 const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -73,25 +73,19 @@ export const fx = {
     fx.sparks(p, 26 + r * 10 | 0, 7 + r * 3, null, .05, 1.3); fx.haze(p, r * 2.2, 1.5); light(p, 11 * r * k, 6 + r * 4.5, .45);
   },
 };
-// ---------- fire lights: a small pool shared by whoever is brightest near the camera ----------
-const NL = 7, lights = [], timed = []; let req = [];
-for (let i = 0; i < NL; i++) { const l = new THREE.PointLight(new THREE.Color(1, .42, .13), 0, 14, 1.8); scene.add(l); lights.push({ l, k: null, i: 0 }); }
-const WARM = new THREE.Color(1, .42, .13);
-export function light(p, i, r = 10, life = 0, col = WARM) { if (life) timed.push({ p: p.clone(), i, r, life, age: 0, col }); else req.push({ p: p.clone(), i, r, col }); }
-export const lamps = [];
+// ---------- fire light: every flame, blast and glowing hand goes into the same grid of lamps as street lamps and headlights ----------
+const timed = [], WARM = new THREE.Color(1, .40, .115), req = []; let nr = 0, bright = [];
+const ask = (p, i, r, col) => { const q = req[nr] ||= { x: 0, y: 0, z: 0, i: 0, r: 0, col: WARM }; nr++; q.x = p.x; q.y = p.y; q.z = p.z; q.i = i; q.r = r; q.col = col; };
+/** i: strength, r: reach in metres; life > 0: fades out by itself */
+export function light(p, i, r = 10, life = 0, col = WARM) { if (life) timed.push({ p: p.clone(), i, r, life, age: 0, col }); else ask(p, i, r, col); }
 function tickLights(dt) {
-  for (let i = timed.length; i--;) { const t = timed[i]; t.age += dt; if (t.age > t.life) { timed.splice(i, 1); continue; } const k = 1 - t.age / t.life; req.push({ p: t.p, i: t.i * k * k, r: t.r, col: t.col }); }
-  for (const l of lamps) req.push(l);
-  const c = camera.position; for (const r of req) r.w = r.i / (18 + r.p.distanceToSquared(c)) * (r.lamp ? .55 : 1); req.sort((a, b) => b.w - a.w);
-  const top = req.slice(0, NL), free = []; // merge: keep each slot on the nearest wanted source so lights don't pop
-  const used = new Set(); for (const s of lights) { let best = -1, bd = 9; top.forEach((r, i) => { if (used.has(i)) return; const d = r.p.distanceToSquared(s.l.position); if (d < bd) { bd = d; best = i; } }); if (best >= 0 && s.l.intensity > .01) { used.add(best); s.r = top[best]; } else { s.r = null; free.push(s); } }
-  top.forEach((r, i) => { if (!used.has(i)) { const s = free.pop(); if (s) { s.r = r; s.l.position.copy(r.p); } } });
-  for (const s of lights) { const r = s.r; if (!r) { s.l.intensity *= Math.exp(-14 * dt); continue; } s.l.position.lerp(r.p, .7); const f = r.lamp ? 1 : .78 + .22 * Math.sin(time.t * 23 + r.p.x) * Math.sin(time.t * 37 + r.p.z * 3); s.l.intensity = lerp(s.l.intensity, Math.min(r.i, 95) * f, 1 - Math.exp(-22 * dt)); s.l.distance = r.r; s.l.color.copy(r.col); }
-  req = [];
+  for (let i = timed.length; i--;) { const t = timed[i]; t.age += dt; if (t.age > t.life) { timed.splice(i, 1); continue; } const k = 1 - t.age / t.life; ask(t.p, t.i * k * k, t.r, t.col); }
+  const c = camera.position, near = []; for (let k = 0; k < nr; k++) { const q = req[k], d = Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z); if (d > 260) continue; const f = (.80 + .20 * Math.sin(time.t * 23 + q.x) * Math.sin(time.t * 37 + q.z * 3)) * .46 * Math.min(q.i, 120); glow(q.x, q.y, q.z, q.r * 1.25, q.col.r * f, q.col.g * f, q.col.b * f); if (d < 40 && q.i > 3) near.push({ x: q.x, y: q.y, z: q.z, i: q.i }); }
+  near.sort((a, b) => b.i - a.i); bright = near.slice(0, 7); nr = 0;
 }
 // ---------- persistent fires (burning ground) ----------
 export const fires = [];
-export function groundFire(p, r = .8, life = 5) { if (fires.length > 26) fires.splice(fires[0].life > 1e6 ? 1 : 0, 1); const f = { p: p.clone(), r, life, age: 0, e: Math.random() }; fires.push(f); return f; }
+export function groundFire(p, r = .8, life = 5) { if (fires.length > 34) fires.splice(0, 1); const f = { p: p.clone(), r, life, age: 0, e: Math.random() }; fires.push(f); return f; }
 function tickFires(dt) {
   for (let i = fires.length; i--;) { const f = fires[i]; f.age += dt; if (f.age > f.life) { fires.splice(i, 1); continue; } const k = clamp((f.life - f.age) / 1.5) * clamp(f.age * 4 + .3); f.e += dt * 13 * f.r;
     while (f.e > 1) { f.e--; const a = rand(6.28), q = Math.sqrt(Math.random()) * f.r; _w.set(f.p.x + Math.cos(a) * q, f.p.y + .02, f.p.z + Math.sin(a) * q); fx.flame(_w, _v.set(0, rand(.3, 1), 0), rand(.7, 1.25) * (.5 + f.r * .5) * k, .6); if (Math.random() < .12) fx.smoke(_w.setY(f.p.y + 1), _v.set(0, 1.5, 0), .9, 2.4, .28 * k, .6, .6); if (Math.random() < .2) fx.embers(f.p, f.r * .5, 1, 3); }
@@ -99,35 +93,30 @@ function tickFires(dt) {
   }
 }
 // ---------- scorch decals ----------
-const ND = 72; let di = 0;
-const dgeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1)); const dA = new THREE.InstancedBufferAttribute(new Float32Array(ND * 4), 4); dgeo.setAttribute('aD', dA); dgeo.instanceCount = ND;
-const dmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { tN: noiseTex, t: { value: 0 } }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-  vertexShader: 'attribute vec4 aD;varying vec2 u;varying vec4 d;void main(){u=uv*2.-1.;d=aD;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);}',
+const ND = 72; let di = 0; // on open ground the mark follows the shape of the land and stays in the virtual texture when the glow is gone
+const dgeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1, 9, 9)); const dG = new THREE.InstancedBufferAttribute(new Float32Array(ND), 1); dgeo.setAttribute('aG', dG); const dA = new THREE.InstancedBufferAttribute(new Float32Array(ND * 4), 4); dgeo.setAttribute('aD', dA); dgeo.instanceCount = ND;
+const dmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { tN: noiseTex, t: { value: 0 }, tH: maps.tH }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: 'precision highp float;precision highp int;' + HGLSL + 'attribute vec4 aD;attribute float aG;varying vec2 u;varying vec4 d;void main(){u=uv*2.-1.;d=aD;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);if(aG>0.)w.y=hLin(w.xz)+aG;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader: `varying vec2 u;varying vec4 d;uniform sampler2D tN;uniform float t;void main(){float age=t-d.x;if(d.y<=0.||age<0.)discard;float r=length(u);vec3 n=texture2D(tN,u*.22+d.z).rgb;vec3 m=texture2D(tN,u*.6+d.z*3.).rgb;
  float k=1.-smoothstep(.35,.98,r+(n.g-.5)*.9);float out_=1.-smoothstep(d.y*.7,d.y,age);float a=k*.86*out_;
  float heat=exp(-age*.42)*d.w;float cr=smoothstep(.13,.0,abs(m.b-.5))*smoothstep(.3,.7,m.g)+smoothstep(.75,1.,k)*exp(-age*2.2)*.8;
  float fl=.7+.3*sin(t*5.+n.r*40.);vec3 e=vec3(5.,1.15,.12)*cr*heat*k*fl;gl_FragColor=vec4(vec3(.006)*a+e*out_,a);}` });
-const dec = new THREE.InstancedMesh(dgeo, dmat, ND); dec.frustumCulled = false; dec.renderOrder = 2; noMirror(dec); scene.add(dec);
+const dec = new THREE.InstancedMesh(dgeo, dmat, ND); dec.frustumCulled = false; dec.renderOrder = 2; scene.add(dec);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _z = new V3(0, 0, 1);
-export function scorch(p, n, size, life = 22, heat = 1) { _q.setFromUnitVectors(_z, n).multiply(_q2.setFromAxisAngle(_z, rand(6.28))); _m.compose(_w.copy(p).addScaledVector(n, .012 + (di % 9) * .0006), _q, _v.set(size, size, 1)); dec.setMatrixAt(di, _m); dA.setXYZW(di, time.t, life, Math.random(), heat); dec.instanceMatrix.needsUpdate = dA.needsUpdate = true; di = (di + 1) % ND; }
-// ---------- light shafts / ambience ----------
-let amb = 0;
-function ambience(dt) { amb += dt; if (amb > .12) { amb = 0; const c = camera.position, a = rand(6.28), r = rand(4, 26); _w.set(c.x + Math.cos(a) * r, rand(.3, 9), c.z + Math.sin(a) * r); if (Math.random() < .55) fx.embers(_w, 1, 1, 1.5); if (Math.random() < .3) { _w.y = rand(.2, 1.2); const s = add(T.SMOKE, _w, _v.set(rand(-.4, .4), .02, rand(-.4, .4)), { life: 7, s0: 5, s1: 9, a: .085, fin: .4, f0: 20, f1: 50, drag: .1, spin: .04 }); if (s) s.c[2] = 1.3; } } }
-
+export function scorch(p, n, size, life = 22, heat = 1) { _q.setFromUnitVectors(_z, n).multiply(_q2.setFromAxisAngle(_z, rand(6.28))); _m.compose(_w.copy(p).addScaledVector(n, .012 + (di % 9) * .0006), _q, _v.set(size, size, 1)); dec.setMatrixAt(di, _m); dA.setXYZW(di, time.t, life, Math.random(), heat); const earth = n.y > .7 && Math.abs(p.y - heightAt(p.x, p.z)) < .35; dG.setX(di, earth ? .02 + (di % 9) * .002 : 0); if (earth && size > 1.4) scorchGround(p.x, p.z, size * .46, clamp(.55 + size * .04, 0, .92)); dec.instanceMatrix.needsUpdate = dA.needsUpdate = dG.needsUpdate = true; di = (di + 1) % ND; }
 // Large fire and smoke becomes a source in the 3D fluid grid instead of a sprite; the simulation carries it from there
 const _f = new V3(); function feed(a, dt) { const s = lerp(a.s0, a.s1, .5); if (a.type === T.SMOKE) splat(a.p, s * (a.wait ? .27 : .42), .02, a.a * (a.wait ? .8 : 1.15), 1, _f.copy(a.v).setY(a.v.y + .6)); else if (a.type === T.FLAME) splat(a.p, s * .42, Math.min(1.35, .7 + a.c[0] * .45), .02, .9, _f.copy(a.v).setY(a.v.y + 1.1)); else splat(a.p, s * (a.rad ? .52 : .33), Math.min(1.75, .55 + a.c[0] * .75), .03, .55, a.v, a.rad); }
-const order = []; const _c = new V3();
+const _c = new V3(), BLOWN = [.6, .5, 1.7, 1.2, 0, .4, 0, 2.2]; // how far the wind carries each kind (m/s)
 export function tickFx(dt) {
-  mat.uniforms.t.value = dmat.uniforms.t.value = time.t; ambience(dt); tickFires(dt);
+  mat.uniforms.t.value = dmat.uniforms.t.value = time.t; tickFires(dt);
   camera.getWorldDirection(_c); const cp = camera.position;
-  const act = lights.filter(s => s.l.intensity > 1 && !(s.r && s.r.lamp));
   beginSplats();
   for (let i = P.length; i--;) {
     const a = P[i]; a.age += dt; if (a.vol && a.age > (a.wait || 0)) { feed(a, dt); if (a.age > (a.wait || 0) + (a.type === T.BURST ? .15 : .19)) a.age = a.life; } if (a.age >= a.life) { P[i] = P[P.length - 1]; P.pop(); pool.push(a); continue; }
-    if (!a.still) { const k = Math.exp(-a.drag * dt); a.v.multiplyScalar(k); a.v.y += a.buoy * dt; if (a.turb) { const q = a.turb * dt * 4, s = a.sd * 40; a.v.x += Math.sin(time.t * 3.1 + a.p.y * 1.7 + s) * q; a.v.z += Math.cos(time.t * 2.7 + a.p.y * 1.9 + s * 1.3) * q; } a.p.addScaledVector(a.v, dt); }
-    if (a.bounce && a.p.y < .02 && a.v.y < 0) { a.p.y = .02; a.v.y *= -a.bounce; a.v.x *= .6; a.v.z *= .6; }
+    if (!a.still) { const k = Math.exp(-a.drag * dt); a.v.multiplyScalar(k); a.v.y += a.buoy * dt; if (a.turb) { const q = a.turb * dt * 4, s = a.sd * 40; a.v.x += Math.sin(time.t * 3.1 + a.p.y * 1.7 + s) * q; a.v.z += Math.cos(time.t * 2.7 + a.p.y * 1.9 + s * 1.3) * q; const w = BLOWN[a.type] * wind.k * a.drag * dt; a.v.x += wind.x * w; a.v.z += wind.z * w; } a.p.addScaledVector(a.v, dt); }
+    if (a.bounce && a.v.y < 0 && (a.age * 60 | 0) % 2 === 0) { const g = heightAt(a.p.x, a.p.z) + .02; if (a.p.y < g) { a.p.y = g; a.v.y *= -a.bounce; a.v.x *= .6; a.v.z *= .6; } }
     a.rot += a.spin * dt; a.z = (a.p.x - cp.x) * _c.x + (a.p.y - cp.y) * _c.y + (a.p.z - cp.z) * _c.z;
-    if (a.type === T.SMOKE && act.length && (a.age * 30 | 0) % 3 === 0) { let g = 0; for (const s of act) { const d = s.l.position.distanceToSquared(a.p); g += s.l.intensity / (12 + d * 2.5); } a.c[1] = lerp(a.c[1], Math.min(1.1, g * .5), .3); }
+    if (a.type === T.SMOKE && bright.length && (a.age * 30 | 0) % 3 === 0) { let g = 0; for (const s of bright) { const d = (s.x - a.p.x) ** 2 + (s.y - a.p.y) ** 2 + (s.z - a.p.z) ** 2; g += s.i / (12 + d * 2.5); } a.c[1] = lerp(a.c[1], Math.min(1.1, g * .5), .3); }
   }
   P.sort((a, b) => b.z - a.z); const [A, B, C, D] = bufs.map(b => b.array); let n = 0;
   for (const a of P) {

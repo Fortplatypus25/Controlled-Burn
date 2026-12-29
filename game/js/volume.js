@@ -2,10 +2,10 @@
 // A 3D fluid grid (velocity, pressure, heat, smoke) is solved on the GPU every frame, follows the player, collides with
 // buildings, and is ray-marched with self-shadowing and light from the flames. The grid's horizontal slices are tiled in a 2D atlas.
 import * as THREE from 'three';
-import { renderer, camera, noiseTex, clamp, V3, time } from './core.js';
+import { renderer, camera, noiseTex, clamp, V3, time } from './core.js'; import { solids, heightAt } from './land.js'; import { maps, HGLSL } from './terrain.js'; import { wind } from './plants.js';
 const TIERS = { low: { n: [64, 32, 64], c: [8, 4], cell: .30, it: 6, steps: 26 }, high: { n: [112, 48, 112], c: [8, 6], cell: .20, it: 9, steps: 44 }, ultra: { n: [144, 64, 144], c: [8, 8], cell: .17, it: 14, steps: 72 } };
 export const vol = { on: true, tier: 'high', ready: false, min: new V3(), size: new V3(), stepsDone: 0 };
-let T, N, rt = {}, M = {}, noise3, frame = 0, solids = [], lastKey = '', idle = 0; const org = [0, 0, 0], shift = new V3();
+let T, N, rt = {}, M = {}, noise3, frame = 0, lastKey = '', beat = 0, idle = 0; const org = [0, 0, 0], shift = new V3();
 const U = v => ({ value: v }), HF = THREE.HalfFloatType;
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))); quad.frustumCulled = false; const qs = new THREE.Scene(); qs.add(quad); const qc = new THREE.Camera();
 // ---- splats: one quad per grid slice touched ----
@@ -22,17 +22,19 @@ function build() {
   T = TIERS[vol.tier]; N = T.n; for (const k in rt) rt[k].dispose(); for (const k in M) M[k].dispose(); rt = {}; M = {};
   const w = N[0] * T.c[0], h = N[2] * T.c[1], mk = (f = THREE.RGBAFormat, filt = THREE.LinearFilter) => new THREE.WebGLRenderTarget(w, h, { type: HF, format: f, minFilter: filt, magFilter: filt, depthBuffer: false, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
   for (const k of ['v0', 'v1', 'd0', 'd1', 'curl', 'l0', 'l1']) rt[k] = mk(); for (const k of ['p0', 'p1', 'div', 'sol']) rt[k] = mk(THREE.RGBAFormat, k === 'sol' ? THREE.NearestFilter : THREE.LinearFilter);
-  vol.size.set(N[0], N[1], N[2]).multiplyScalar(T.cell); const com = { tV: U(null), tD: U(null), tP: U(null), tS: U(null), tC: U(null), tDiv: U(null), tL: U(null), dt: U(0), sh: U(new V3()), t: U(0), org: U(new V3()), cell: U(T.cell) }; const u = o => Object.assign({}, com, o); M.com = { dispose() { }, u: com };
-  // solid occupancy from nearby building boxes
-  M.sol = raw(`uniform vec3 org;uniform float cell;uniform vec3 lo[48],hi[48];uniform int nb;out vec4 o;void main(){${cellPos}vec3 w=org+p*cell;float s=w.y<0.?1.:0.;for(int i=0;i<48;i++){if(i>=nb)break;vec3 a=step(lo[i],w)*step(w,hi[i]);s=max(s,a.x*a.y*a.z);}o=vec4(s);}`, u({ lo: U(Array.from({ length: 48 }, () => new V3())), hi: U(Array.from({ length: 48 }, () => new V3())), nb: U(0) }));
+  vol.size.set(N[0], N[1], N[2]).multiplyScalar(T.cell); const com = { tV: U(null), tD: U(null), tP: U(null), tS: U(null), tC: U(null), tDiv: U(null), tL: U(null), dt: U(0), sh: U(new V3()), t: U(0), org: U(new V3()), cell: U(T.cell), wd: U(new THREE.Vector2()) }; const u = o => Object.assign({}, com, o); M.com = { dispose() { }, u: com };
+  // what is solid: the ground, walls and roofs in any direction, trunks and tanks
+  M.sol = raw(`precision highp int;${HGLSL}uniform vec3 org;uniform float cell;uniform vec4 lo[64],hi[64],tn[64];uniform int nb;out vec4 o;void main(){${cellPos}vec3 w=org+p*cell;float s=w.y<hLin(w.xz)?1.:0.;
+   for(int i=0;i<64;i++){if(i>=nb||s>.5)break;vec4 L=lo[i],H=hi[i],t=tn[i];vec2 d=w.xz-L.xy;vec2 q=vec2(d.x*t.x-d.y*t.y,d.x*t.y+d.y*t.x);if(t.z>1.5){if(dot(d,d)<L.z*L.z&&w.y>H.x&&w.y<H.y)s=1.;continue;}
+    vec2 a=abs(q);if(a.x>L.z||a.y>L.w)continue;float top=H.y;if(t.z>.5)top=mix(H.y,H.z,t.w>.5?a.y/L.w:a.x/L.z);if(w.y>(t.z>.5?top-max(.35,cell*1.2):H.x)&&w.y<top)s=1.;}o=vec4(s);}`, u({ tH: maps.tH, lo: U(Array.from({ length: 64 }, () => new THREE.Vector4())), hi: U(Array.from({ length: 64 }, () => new THREE.Vector4())), tn: U(Array.from({ length: 64 }, () => new THREE.Vector4())), nb: U(0) }));
   M.curl = raw(`uniform sampler2D tV;out vec4 o;void main(){${cellPos}vec3 e=vec3(1.,0.,0.);vec3 a=F(tV,p+e.xyy).xyz-F(tV,p-e.xyy).xyz,b=F(tV,p+e.yxy).xyz-F(tV,p-e.yxy).xyz,c=F(tV,p+e.yyx).xyz-F(tV,p-e.yyx).xyz;vec3 w=.5*vec3(b.z-c.y,c.x-a.z,a.y-b.x);o=vec4(w,length(w));}`, u({}));
   // self-advection, buoyancy, vorticity confinement, turbulence
-  M.vel = raw(`uniform sampler2D tV,tD,tS,tC;uniform float dt,t;uniform vec3 sh,org;out vec4 o;void main(){${cellPos}
+  M.vel = raw(`uniform sampler2D tV,tD,tS,tC;uniform float dt,t;uniform vec2 wd;uniform vec3 sh,org;out vec4 o;void main(){${cellPos}
    if(F(tS,p).r>.5){o=vec4(0.);return;}vec3 q=p+sh;vec3 v=S(tV,q).xyz;vec3 b=q-dt*v;v=S(tV,b).xyz;vec4 d=S(tD,b);
    vec3 e=vec3(1.,0.,0.);vec3 g=vec3(F(tC,q+e.xyy).w-F(tC,q-e.xyy).w,F(tC,q+e.yxy).w-F(tC,q-e.yxy).w,F(tC,q+e.yyx).w-F(tC,q-e.yyx).w);
    v+=dt*cross(g/(length(g)+.4),F(tC,q).xyz)*(9.+10.*min(d.r,1.));
    vec3 w=org+p*${T.cell.toFixed(3)};float a=min(1.,d.r*1.6+d.g*.5);v+=dt*a*${(2.2 / T.cell).toFixed(2)}*vec3(sin(w.y*2.6-t*6.1+w.z*1.9),0.,cos(w.y*2.3-t*5.3+w.x*2.1));
-   v.y+=dt*(d.r*${(11 / T.cell).toFixed(1)}-d.g*${(.35 / T.cell).toFixed(2)});v*=exp(-dt*(.55+1.4*(1.-a)));
+   v.xz+=dt*wd*min(1.,d.g*1.3+d.r*.4);v.y+=dt*(d.r*${(11 / T.cell).toFixed(1)}-d.g*${(.35 / T.cell).toFixed(2)});v*=exp(-dt*(.55+1.4*(1.-a)));
    vec3 k=step(vec3(1.5),p)*step(p,N-1.5);if(k.x*k.z<.5||p.y>N.y-1.5)v*=.6;if(any(lessThan(b,vec3(-1.)))||any(greaterThan(b,N+1.)))v=vec3(0.);
    o=vec4(clamp(v,-190.,190.),0.);}`, u({}));
   M.div = raw(`uniform sampler2D tV,tS,tD;out vec4 o;vec3 V(vec3 q,vec3 c){return F(tS,q).r>.5||q.y<0.?vec3(0.):F(tV,q).xyz;}void main(){${cellPos}vec3 e=vec3(1.,0.,0.);float d=.5*(V(p+e.xyy,p).x-V(p-e.xyy,p).x+V(p+e.yxy,p).y-V(p-e.yxy,p).y+V(p+e.yyx,p).z-V(p-e.yyx,p).z);
@@ -93,9 +95,8 @@ function makeNoise() { // tileable 3-channel 3D value-noise fbm
 }
 const draw = (m, r) => { quad.material = m; renderer.setRenderTarget(r); renderer.render(qs, qc); };
 function clear() { const c = new THREE.Color(); renderer.getClearColor(c); const a = renderer.getClearAlpha(); renderer.setClearColor(0, 0); for (const k in rt) { renderer.setRenderTarget(rt[k]); renderer.clear(); } renderer.setRenderTarget(null); renderer.setClearColor(c, a); }
-const swap = (a, b) => { const t = rt[a]; rt[a] = rt[b]; rt[b] = t; };
+const NEAR = []; const swap = (a, b) => { const t = rt[a]; rt[a] = rt[b]; rt[b] = t; };
 export function setVolume(on, tier) { const ch = !vol.ready || tier !== vol.tier; vol.on = on && !!renderer.extensions.get('EXT_color_buffer_float'); vol.tier = tier; if (vol.on && ch) build(); else if (vol.on) clear(); }
-export const setVolSolids = s => { solids = s; };
 export const covers = p => vol.on && vol.ready && p.x > vol.min.x + 1 && p.x < vol.min.x + vol.size.x - 1 && p.z > vol.min.z + 1 && p.z < vol.min.z + vol.size.z - 1 && p.y > vol.min.y - .3 && p.y < vol.min.y + vol.size.y - 1;
 /** Queue a source for this frame. heat 0-1.6, smoke 0-1.5, soot = how smoky the flame burns, radial = outward speed (m/s) */
 export function splat(p, r, heat, smoke, soot, v, radial = 0) {
@@ -104,12 +105,13 @@ export function splat(p, r, heat, smoke, soot, v, radial = 0) {
 }
 export const beginSplats = () => { nq = 0; };
 export function recenter(p, ahead) { // follow the player in whole cells
-  if (!vol.on || !vol.ready) return; const c = T.cell, o = [Math.round((p.x + ahead.x) / c - N[0] / 2), Math.max(0, Math.round((p.y - vol.size.y * .3) / c)), Math.round((p.z + ahead.z) / c - N[2] / 2)]; if (p.y < vol.size.y * .55) o[1] = 0; const far = org[0] !== org[0] || Math.abs(o[0] - org[0]) > N[0] * .8 || Math.abs(o[2] - org[2]) > N[2] * .8 || Math.abs(o[1] - org[1]) > N[1] * .9; if (far) { shift.set(0, 0, 0); clear(); } else shift.set(o[0] - org[0], o[1] - org[1], o[2] - org[2]); org[0] = o[0]; org[1] = o[1]; org[2] = o[2]; vol.min.set(o[0] * c, o[1] * c, o[2] * c);
+  if (!vol.on || !vol.ready) return; const c = T.cell, x = p.x + ahead.x, z = p.z + ahead.z, g = Math.min(heightAt(p.x, p.z), heightAt(x, z)), o = [Math.round(x / c - N[0] / 2), Math.round((p.y - g < vol.size.y * .55 ? g - c * 2 : p.y - vol.size.y * .3) / c), Math.round(z / c - N[2] / 2)]; if (Math.abs(o[1] - org[1]) < 3) o[1] = org[1]; const far = org[0] !== org[0] || Math.abs(o[0] - org[0]) > N[0] * .8 || Math.abs(o[2] - org[2]) > N[2] * .8 || Math.abs(o[1] - org[1]) > N[1] * .9; if (far) { shift.set(0, 0, 0); clear(); } else shift.set(o[0] - org[0], o[1] - org[1], o[2] - org[2]); org[0] = o[0]; org[1] = o[1]; org[2] = o[2]; vol.min.set(o[0] * c, o[1] * c, o[2] * c);
 }
 export function stepVolume(dt) {
   if (!vol.on || !vol.ready || dt <= 0) return; dt = Math.min(dt, 1 / 24); idle = nq ? 0 : idle + dt; if (idle > 9) { vol.stepsDone = 0; return; } vol.stepsDone++; frame++;
-  const u = M.com.u, ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; u.dt.value = dt; u.t.value = time.t % 600; u.sh.value.copy(shift); u.org.value.copy(vol.min);
-  const key = org.join(); if (key !== lastKey || rt.sol.fresh === undefined) { lastKey = key; rt.sol.fresh = 1; const a = M.sol.uniforms; let n = 0; const m = vol.min, s = vol.size; for (const b of solids) if (n < 48 && b.x1 > m.x && b.x0 < m.x + s.x && b.z1 > m.z && b.z0 < m.z + s.z && b.y1 > m.y + .2 && b.y0 < m.y + s.y && Math.min(b.x1 - b.x0, b.z1 - b.z0) > .3) { a.lo.value[n].set(b.x0, b.y0, b.z0); a.hi.value[n++].set(b.x1, b.y1, b.z1); } a.nb.value = n; draw(M.sol, rt.sol); }
+  const u = M.com.u, ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; u.dt.value = dt; u.t.value = time.t % 600; u.sh.value.copy(shift); u.org.value.copy(vol.min); u.wd.value.set(wind.x, wind.z).multiplyScalar(2.6 * wind.k / T.cell);
+  const key = org.join(); if (key !== lastKey || rt.sol.fresh === undefined || ++beat % 40 === 0) { lastKey = key; rt.sol.fresh = 1; const a = M.sol.uniforms, m = vol.min, s = vol.size, h = T.cell * .62; let n = 0; const L = solids.near(m.x, m.z, m.x + s.x, m.z + s.z, NEAR).filter(b => !b.ghost && b.y1 > m.y + .2 && b.y0 < m.y + s.y && (b.k || (b.y1 - b.y0) * Math.max(b.hx, b.hz) > .25)); if (L.length > 64) { const q = b => (b.y1 - b.y0) * Math.max(b.hx, b.hz); L.sort((a, b) => q(b) - q(a)); L.length = 64; }
+    for (const b of L) { a.lo.value[n].set(b.x, b.z, Math.max(b.hx, h), Math.max(b.hz, h)); a.hi.value[n].set(b.y0, b.k === 1 ? Math.max(...b.prof.map(p => p[1])) : b.y1, b.k === 1 ? Math.min(b.prof[0][1], b.prof[b.prof.length - 1][1]) : 0, 0); a.tn.value[n++].set(b.c, b.s, b.k, b.ax || 0); } a.nb.value = n; draw(M.sol, rt.sol); }
   u.tS.value = rt.sol.texture; u.tV.value = rt.v0.texture; u.tD.value = rt.d0.texture; draw(M.curl, rt.curl); u.tC.value = rt.curl.texture; draw(M.vel, rt.v1); swap('v0', 'v1');
   sg.instanceCount = nq; if (nq) { for (const a of sa) { a.clearUpdateRanges(); a.addUpdateRange(0, nq * 4); a.needsUpdate = true; } smesh.material = M.sv; renderer.setRenderTarget(rt.v0); renderer.render(ss, qc); }
   u.tV.value = rt.v0.texture; draw(M.div, rt.div); u.tDiv.value = rt.div.texture; if (shift.lengthSq() > 0) { u.tP.value = rt.p0.texture; draw(M.move, rt.p1); swap('p0', 'p1'); } for (let i = 0; i < T.it; i++) { u.tP.value = rt.p0.texture; draw(M.jac, rt.p1); swap('p0', 'p1'); } u.tP.value = rt.p0.texture; draw(M.proj, rt.v1); swap('v0', 'v1');

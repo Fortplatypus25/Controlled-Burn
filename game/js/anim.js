@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { V3, clamp, lerp } from './core.js';
-import { phys, G } from './world.js';
+import { phys, G } from './land.js';
 export const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
 const I = Object.fromEntries(B.map((b, i) => [b, i])), N = B.length, PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
 const Q = THREE.Quaternion, q0 = new Q(), q1 = new Q(), q2 = new Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4();
