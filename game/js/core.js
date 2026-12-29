@@ -190,7 +190,7 @@ export const fireHook = { march: null }; // set by the volumetric module
 export const fireU = { tDepth: U(sceneRT.depthTexture), res: U(new THREE.Vector2()), near: U(.1), far: U(1), soft: U(1) };
 // Subsurface scattering: skin pixels (alpha 2..3, the fraction is surface shine) are diffused along the screen, red furthest, stopping at depth edges
 export const dbg = { ao: 1, air: 1, aoRT, sceneRT };
-export const sss = { p: new THREE.Vector3(), on: true, reach: 4.2 }; const sssA = mkRT(), sssB = mkRT(); const _s = new THREE.Vector3();
+export const sss = { p: new THREE.Vector3(), on: true, reach: 4.2, d: 1e3 /* the nearest face of all other people */ }; const sssA = mkRT(), sssB = mkRT(); const _s = new THREE.Vector3();
 const sssMat = pass(linZ + `uniform sampler2D tIn,tScene,tDepth;uniform vec2 dir;uniform float first,k;
 void main(){vec4 s=texture2D(tScene,vUv);if(s.a<1.6){gl_FragColor=vec4(s.rgb,s.a);return;}
  float sf=clamp(s.a-2.,0.,1.);float z=lz(texture2D(tDepth,vUv).r);vec2 st=dir*k/z;vec3 sum=vec3(0.),w=vec3(0.);
@@ -224,7 +224,7 @@ let frame = 0;
 export function renderFrame() {
   frame++; renderer.info.reset();
   camera.updateMatrixWorld(); scene.updateMatrixWorld();
-  const hd = _s.copy(sss.p).sub(camera.position).length(), near = sss.on && quality.level !== 'low' && (sss.force || hd < sss.reach && _s.dot(camera.getWorldDirection(_d)) > 0); over.f = near ? clamp((sss.reach - hd) / .8, sss.force ? 1 : 0) : 0;
+  const hh = _s.copy(sss.p).sub(camera.position).length(), seen = hh < sss.reach && _s.dot(camera.getWorldDirection(_d)) > 0, hd = Math.min(seen ? hh : 1e3, sss.d), near = sss.on && quality.level !== 'low' && (sss.force || hd < sss.reach); over.f = near ? clamp((sss.reach - hd) / .8, sss.force ? 1 : 0) : 0;
   for (const f of before) f(camera);
   drawFarShadow();
   renderer.setRenderTarget(sceneRT); renderer.setClearColor(FOG, 1); renderer.clear(); for (const o of over.swap) o.visible = !near; renderer.render(scene, camera); for (const o of over.swap) o.visible = true;

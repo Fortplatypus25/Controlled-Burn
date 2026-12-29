@@ -17,7 +17,7 @@ def splat(P,S,F0,cov,lo,D):
                 u=((j+.5)/m)*2-1;x=(P[a,0]*(1-t)+P[b,0]*t+S[a,0]*u-lo[0])/CELL;y=(P[a,1]*(1-t)+P[b,1]*t+S[a,1]*u-lo[1])/CELL;z=(P[a,2]*(1-t)+P[b,2]*t+S[a,2]*u-lo[2])/CELL;ix=int(x);iy=int(y);iz=int(z)
                 if 0<=ix<nx and 0<=iy<ny and 0<=iz<nz:D[ix,iy,iz]+=q
 @njit(parallel=True,cache=True)
-def trace(P,N,D,O,lo,dr,step,far,kappa,cosw,free,A,B):
+def trace(P,N,D,O,lo,dr,step,far,kappa,cosw,free,near,A,B):
     nx,ny,nz=D.shape
     for i in prange(len(P)):
         a=0.;bx=0.;by=0.;bz=0.;ws=0.
@@ -29,7 +29,7 @@ def trace(P,N,D,O,lo,dr,step,far,kappa,cosw,free,A,B):
                 x=int((P[i,0]+dr[k,0]*t-lo[0])/CELL);y=int((P[i,1]+dr[k,1]*t-lo[1])/CELL);z=int((P[i,2]+dr[k,2]*t-lo[2])/CELL)
                 if x<0 or y<0 or z<0 or x>=nx or y>=ny or z>=nz:break
                 if O[x,y,z] and t>free:tau=1e3;break
-                tau+=D[x,y,z]*step*kappa
+                tau+=D[x,y,z]*step*kappa*(1. if near<=0 else min(1.,max(0.,(t-near*.45)/near)))
                 if tau>7:break
                 t+=step
             T=math.exp(-tau);a+=T*w;bx+=T*w*dr[k,0];by+=T*w*dr[k,1];bz+=T*w*dr[k,2]
@@ -40,5 +40,6 @@ class Volume:
         P=hx['P'].astype('f8');S=hx['S'].astype('f8');s.lo=np.minimum(P.min(0),V.min(0))-.12;hi=np.maximum(P.max(0),V.max(0))+.12;n=np.minimum(((hi-s.lo)/CELL).astype(int)+1,170);s.D=np.zeros(n,'f4');F=hx['F'].reshape(-1,2,3)[:,0,0].astype('i8');splat(P,S,F,COV[strips].astype('f8'),s.lo,s.D)
         import scipy.ndimage as nd
         s.D=nd.gaussian_filter(s.D,.7);G=np.stack(np.meshgrid(*[np.arange(k) for k in n],indexing='ij'),-1).reshape(-1,3)*CELL+s.lo+CELL/2;d,i=cKDTree(V).query(G,workers=4,distance_upper_bound=1.6);ok=np.isfinite(d);ins=np.zeros(len(G),bool);ins[ok]=((G[ok]-V[i[ok]])*VN[i[ok]]).sum(1)<-.03;s.O=ins.reshape(n)
-    def at(s,P,N,rays=48,far=1.5,cosw=False,free=.09,kappa=.55,lift=.02):
-        A=np.zeros(len(P),'f4');B=np.zeros((len(P),3),'f4');trace(P.astype('f8')+N*lift,N.astype('f8'),s.D,s.O,s.lo,dirs(rays).astype('f8'),CELL*.9,far,kappa,cosw,free,A,B);return A,B
+    def at(s,P,N,rays=48,far=1.5,cosw=False,free=.09,kappa=.55,lift=.02,near=.055):
+        """near: hair this close to the strand itself does not count, or the outermost layer of hair combed flat would lie in its own shadow"""
+        A=np.zeros(len(P),'f4');B=np.zeros((len(P),3),'f4');trace(P.astype('f8')+N*lift,N.astype('f8'),s.D,s.O,s.lo,dirs(rays).astype('f8'),CELL*.9,far,kappa,cosw,free,near,A,B);return A,B

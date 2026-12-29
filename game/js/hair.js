@@ -5,11 +5,45 @@ import * as THREE from 'three'; import { V3, clamp, burnable, camera, over, over
 let DATA = null, STR = null;
 export async function loadHair() {
   const [b, t] = await Promise.all([fetch('./assets/hair.bin').then(r => { if (!r.ok) throw new Error('hair.bin'); return r.arrayBuffer(); }), new THREE.TextureLoader().loadAsync('assets/hero/strands.webp')]);
-  t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; STR = t; const d = new DataView(b), nv = d.getUint32(4, true), ni = d.getUint32(8, true), ng = d.getUint32(12, true), np = d.getUint32(16, true); let o = 36; const take = (T, n) => { const a = new T(b, o, n); o += a.byteLength; return a; };
+  t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; STR = STRANDS.tStr.value = t; const d = new DataView(b), nv = d.getUint32(4, true), ni = d.getUint32(8, true), ng = d.getUint32(12, true), np = d.getUint32(16, true); let o = 36; const take = (T, n) => { const a = new T(b, o, n); o += a.byteLength; return a; };
   DATA = { nv, ni, ng, np, lo: [20, 24, 28].map(i => d.getFloat32(i, true)), size: d.getFloat32(32, true), P: take(Uint16Array, nv * 3), U: take(Uint16Array, nv * 2), G: take(Float32Array, ng * np * 3), I: strips(take(Uint32Array, take(Uint32Array, 1)[0]), ni), N: take(Int8Array, nv * 4), T: take(Int8Array, nv * 4), W: take(Uint8Array, nv * 4) };
 }
 // cards are stored as (card number, rows) in shuffled order; row counts give each card's place in the vertex list
 function strips(C, ni) { const rows = new Uint8Array(C.length), at = new Uint32Array(C.length + 1), I = new Uint32Array(ni); for (const c of C) rows[c & 65535] = c >> 16; for (let i = 0; i < rows.length; i++) at[i + 1] = at[i] + rows[i] * 2; let k = 0; for (const c of C) for (let j = 0, a = at[c & 65535]; j < (c >> 16) - 1; j++, a += 2) { I[k++] = a; I[k++] = a + 1; I[k++] = a + 3; I[k++] = a; I[k++] = a + 3; I[k++] = a + 2; } return I; }
+/** the strand picture, shared by the hero and everybody else */
+export const STRANDS = { tStr: { value: null } };
+// Light in hair. Rays traced through the real cards (tools/people/hairocc.py) left two things at every point: how much light gets in from all sides and from which side most of it comes,
+// so the share that reaches this strand from the lamp is hA + hBd.L. What is left of the light goes into four lobes: R off the surface, TT through the fibre, TRT bounced inside,
+// and the light that was scattered by many strands, which takes on more colour the deeper it had to go.
+/** A card is a ribbon; hair is not. This cuts it into single locks: each wanders, has its own length, starts at its own place and ends in a point.
+    x 0..1 across, v 0..1 along the card, m metres from the root, n number of locks, cu 0 straight .. 1 curly; gives alpha, tone and side of the lock */
+export const LOCKS = `
+float hr1(vec2 p){return fract(sin(dot(p,vec2(41.73,289.31)))*4758.5453);}
+vec3 locks(float x,float v,float m,float len,float rn,float n,float cu){
+ float w=(sin(v*(4.+10.*cu)+rn*43.)+.6*sin(v*(9.+21.*cu)+rn*91.))*(.20+.42*cu)*smoothstep(0.,.3,v),k=x*n+w,fw=max(fwidth(k),1e-4),id=floor(k),f=k-id,a=hr1(vec2(id,rn*97.)),b=hr1(vec2(id+7.3,rn*53.)),e=min(id,n-1.-id);
+ if(e<0.)return vec3(0.,0.,0.);float ed=clamp((e+.4)/1.8,0.,1.),L=1.-(.06+.40*b*b)-(1.-ed)*.22,g=mix(.04,.36,v)*(.35+1.3*a)+(1.-ed)*.10+smoothstep(L-.42,L,v)*(1.1-.2*a);
+ float rag=min(.011,len*.26)*(a*a*.8+.2*b+(1.-ed)*.35);g+=1.-smoothstep(rag-.0016,rag+.0022,m);float p=1.-abs(2.*f-1.),s=fw*1.4+.05;
+ float al=smoothstep(g-s,g+s,p);al=mix(al,clamp(1.05-g,0.,1.),smoothstep(.5,1.3,fw));return vec3(al,(a+.35*b)/1.35-.5,(2.*f-1.)*(1.-smoothstep(.6,1.4,fw)));}
+`;
+export const hairLight = `
+vec3 gT=vec3(0.,1.,0.),gC=vec3(.1),hBd=vec3(0.);float gOcc=1.,hA=.5;
+float hg(float b,float x){return exp(-.5*x*x/(b*b))/(2.50663*b);}
+float hF(float c){c=1.-clamp(c,0.,1.);float c2=c*c;return .0465+.9535*c2*c2*c;}
+void hairDirect(const in IncidentLight directLight,const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in PhysicalMaterial material,inout ReflectedLight reflectedLight){
+ vec3 L=directLight.direction,V=geometryViewDir,T=gT,N=geometryNormal;float sl=clamp(dot(T,L),-1.,1.),sv=clamp(dot(T,V),-1.,1.),vl=dot(V,L);
+ float cd=max(.05,cos(.5*abs(asin(sv)-asin(sl))));vec3 Lp=L-sl*T,Vp=V-sv*T;float cp=dot(Lp,Vp)/sqrt(dot(Lp,Lp)*dot(Vp,Vp)+1e-4),ch=sqrt(clamp(.5+.5*cp,0.,1.));
+ float tr=clamp(hA+dot(hBd,L),.012,1.),n=-log(tr),ip=1./(1.19/cd+.36*cd),r2=.115,sh=.035;vec3 S=vec3(0.);float lit=smoothstep(-.55,.35,dot(N,L))*tr*sqrt(tr);
+ float sa=sin(-2.*sh),ca=cos(-2.*sh),sf=2.*sa*(ca*ch*sqrt(max(0.,1.-sv*sv))+sa*sv);
+ S+=vec3(hg(r2*1.414*max(ch,.15),sl+sv-sf)*.25*ch*hF(sqrt(clamp(.5+.5*vl,0.,1.)))*1.6*lit);
+ float h=ch*(1.+ip*(.6-.8*cp)),f=hF(cd*sqrt(clamp(1.-h*h,0.,1.)));vec3 tt=pow(gC,vec3(.5*sqrt(max(0.,1.-h*ip*h*ip))/cd));
+ S+=hg(r2*.7,sl+sv-sh)*exp(-3.65*cp-3.98)*(1.-f)*(1.-f)*tt*pow(tr,1.15);
+ f=hF(cd*.5);S+=hg(r2*2.,sl+sv-4.*sh)*(1.-f)*(1.-f)*f*exp(17.*cp-16.78)*pow(gC,vec3(.8/cd))*1.6*lit;
+ float kd=1.-abs(sl);vec3 fn=normalize(mix(normalize(V-T*sv),N,.72));float nl=clamp((dot(fn,L)+.6)/2.56,0.,1.);
+ S+=pow(gC,vec3(.5+.26*min(n,3.4)))*mix(nl,kd*nl*1.6,.4)*.3183*1.15*pow(tr,.62)*mix(.7,1.,gOcc);
+ reflectedLight.directDiffuse+=directLight.color*S*mix(.6,1.,gOcc);}
+#undef RE_Direct
+#define RE_Direct hairDirect
+`;
 const BSDF = `
 vec3 gT=vec3(0.,1.,0.),gC=vec3(.1);float gOcc=1.,gBack=1.;
 // Light on its way to a strand: the skull stops it, and the hair in between absorbs it with thickness (both as ellipsoids around the head, in head radii). x: past the skull, y: thickness

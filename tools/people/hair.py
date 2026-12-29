@@ -45,6 +45,14 @@ class Scalp:
                 w=q.copy()
                 if curl[0]:sd=d.cross(nn).normalized();up_=sd.cross(d);a=ph+t*L*curl[1]*6.283;r=curl[0]*min(1,t*3.);w=q+sd*math.cos(a)*r+up_*(math.sin(a)*r+r*.7)
                 P.append(w)
+        for _ in range(2 if n>4 else 0): # no corners in a long lock
+            P=[P[0]]+[P[i]*.5+(P[i-1]+P[i+1])*.25 for i in range(1,len(P)-1)]+[P[-1]]
+        if n>4: # a chord between two points of a round head runs through it: lift the points again
+            for i in range(1,len(P)):
+                h=s.T.find_nearest(P[i])
+                if h[0] is not None:
+                    e=(P[i]-h[0]).dot(h[1]);lo=.020+.018*min(1.,i/2)
+                    if e<lo and (P[i]-h[0]).length<.35:P[i]=P[i]+h[1]*(lo-e)
         return P
     def card(s,P,width,strip,occ=1.,group=0,wide=1.,taper=.4,tilt=0.,nm=None,hue=0.):
         """P: list of points; group: which moving part the lock hangs on"""
@@ -66,8 +74,8 @@ def style(S,name,o):
     front=lambda c:1+1.6*(np.abs((c[:,1]-E)/k-np.interp(np.abs(np.arctan2(c[:,0],c[:,2]-C.z)),HA,HZ))<.14)
     if name in('crew','buzz'):
         z=.55 if name=='buzz' else 1.
-        def f(q,t):u=top(q);return Vector((sg(q)*.15,-.1,.55+.4*fr(q)))*u*(1-bk(q))+Vector((0,-.9,-.35))*u*bk(q)+down(q)*(1-u)
-        for p,n in S.roots(int(o.get('n',1500)),keep,front):u=top(p);L=(.15+.13*u*(1-.4*bk(p)))*R(.8,1.2)*z*o.get('len',1);S.card(S.grow(p,n,L,f,.03*z+.09*u*z,3,up=.25+.6*u,tight=.10,shell=False),.15*R(.8,1.2),rnd(0,0,1,2),1.,tilt=R(-.3,.3))
+        def f(q,t):u=top(q);return Vector((sg(q)*.30+.18*math.sin(q.z*13+q.x*7),.05,.16+.30*fr(q)))*u*(1-bk(q))+Vector((0,-.8,-.40))*u*bk(q)+down(q)*(1-u)
+        for p,n in S.roots(int(o.get('n',1500)),keep,front):u=top(p);L=(.13+.11*u*(1-.4*bk(p)))*R(.8,1.2)*z*o.get('len',1);S.card(S.grow(p,n,L,f,.03*z+.16*u*z,3,up=.22+.95*u,tight=.16+.10*u,shell=False),.13*R(.8,1.2),rnd(0,1,1,2),1.,tilt=R(-.3,.3))
     elif name in('part','back','shaggy'):
         px=.40*k*o.get('side',1)
         def f(q,t):
@@ -92,8 +100,8 @@ def style(S,name,o):
         tie=S.tie=Vector((0,E+(.42 if name=='pony' else .30)*k,S.H.back-.10))
         def f(q,t):
             d=tie-q;v=Vector((0,0,0));u=top(q);return d+Vector((0,.35*u,0))
-        for p,n in S.roots(int(o.get('n',760)),keep,front):L=((tie-p).length*1.22+.05)*R(.92,1.02);S.card(S.grow(p,n,L,f,.06+.07*top(p)+.05*fr(p)*top(p),6,curl=(.010,1),up=.45,tight=.22,shell=True),.17*R(.8,1.25),rnd(0,1,1,2,2,3),1.,tilt=R(-.18,.18))
-        for p,n in S.roots(90,lambda p:min(.10-abs(S.line(p,hl)-.03),p[1]-E-.2)):S.card(S.grow(p,n,R(.12,.30),lambda q,t:Vector((sg(q)*.5,.15,-.55)),.05,3,curl=(.02,1.5),up=.6,shell=False),.05,rnd(6,7,7),1.) # fine short hair along the hairline
+        for p,n in S.roots(int(o.get('n',1150)),keep,lambda c:front(c)*1.35):L=((tie-p).length*1.22+.05)*R(.92,1.02);ed=ss(.0,.32,S.line(p,hl));S.card(S.grow(p,n,L,f,.030+.030*L*(.55+.45*top(p)),9,curl=(.010,1),up=.06+.32*ed*top(p),tight=.22,shell=True),(.095+.07*ed)*R(.8,1.25),rnd(0,1,1,2,2,3) if ed>.4 else rnd(2,3,4,5),1.,tilt=R(-.18,.18))
+        for p,n in S.roots(240,lambda p:min(.12-abs(S.line(p,hl)+.03),p[1]-E-.1)):S.card(S.grow(p,n,R(.14,.42),lambda q,t:Vector((sg(q)*.35,.25+.3*top(q),-.75)),.022,3,curl=(.012,1.5),up=.16,shell=False),.055,rnd(4,5,6,6,7),1.) # fine short hair along the hairline
         for i in range(26):
             s=1 if i%2 else -1;h=S.T.find_nearest(Vector((s*R(.45,.72),E+R(.35,.75)*k,C.z+R(.45,.8))));S.card(S.grow(h[0],h[1],R(.35,.95),lambda q,t:Vector((s*.10,-1,-.25+.2*t)),.05,5,curl=(.04,1.1),up=.3),.07,rnd(6,7),1.)
         if name=='pony':
@@ -108,13 +116,18 @@ def style(S,name,o):
                 for j in range(7):t=j/6;b=a+t*R(1.7,1.9);rr=r*(1-.12*math.sin(t*9+i));P.append(c+Vector((math.cos(b)*math.cos(lat),math.sin(b)*math.cos(lat),-math.sin(lat)*.72))*rr)
                 m=(P[3]-c).normalized();S.card(P,.15*R(.8,1.2),rnd(0,1,1,2),.80+.2*R(0,1),tilt=R(-.2,.2),nm=m)
     elif name in('bob','long'):
+        clear=lambda P:not any(abs(q.x)<(.50 if q.y>E-.9*k else .40)*k and E-1.1*k<q.y<E+.40*k and q.z>C.z+.50*k for q in P)
         px=.22*k*o.get('side',1);long=name=='long';wl=o.get('wave',.05)
         def f(q,t):
             u=top(q);s=1. if q.x>px else -1.;b=bk(q);T=Vector((s*.95*(1-b*.6),-.1,-.42-.5*b-(.30 if long else .0)*fr(q)))
             if q.y<E-.55*k:return Vector((-sg(q)*(.10 if long else .55*ss(E-.55*k,E-1.35*k,q.y)),-1,-.30*(1-b)-.05 if long else .06))
             return T*u+Vector((sg(q)*.10,-1,(-.30 if fr(q)>.2 else -.12)*(1-b)))*(1-u)
         for p,n in S.roots(int(o.get('n',1150)),keep,front):
-            yb=E-(1.35*k if not long else 2.55*k)*o.get('len',1);L=((p.y-yb)*1.12+.45*top(p))*R(.86,1.03);L=max(.3,L);S.card(S.grow(p,n,L,f,(.17+.05*top(p))*o.get('vol',1),9 if long else 7,curl=(wl*R(.6,1.3),.55),up=.55,tight=.24,shell=True),.21*R(.75,1.25),rnd(0,1,1,2,2,3,4),1.,group=1 if long and bk(p)<.5 else 2 if long else 0,tilt=R(-.25,.25))
+            yb=E-(1.35*k if not long else 2.55*k)*o.get('len',1);L=((p.y-yb)*1.12+.45*top(p))*R(.86,1.03);L=max(.3,L);ed=ss(.0,.35,S.line(p,hl))*ss(.0,.22,abs(p.x-px)+(1-top(p)));Q=S.grow(p,n,L,f,(.05+(.12+.05*top(p))*ed)*o.get('vol',1),11 if long else 8,curl=(wl*R(.6,1.3),.55),up=.10+.45*ed,tight=.24,shell=True)
+            if not clear(Q):continue
+            S.card(Q,(.12+.08*ed)*R(.75,1.25),rnd(0,1,1,2,2,3,4),1.,group=1 if long and bk(p)<.5 else 2 if long else 0,tilt=R(-.25,.25))
+        for p,n in S.roots(170,lambda p:min(.10-abs(p[0]-px),(p[1]-E)/k-.62,keep(p)+.02)): # both sides of the parting
+            s=1. if p.x>px else -1.;S.card(S.grow(p,n,R(.32,.62),lambda q,t:Vector((s*(.8+.2*t),-.1,-.45)),.030,5,curl=(wl*.3,.6),up=.08,tight=.2,shell=True),.10*R(.8,1.2),rnd(1,2,3,4),1.,tilt=R(-.15,.15))
         if o.get('bangs'):
             for p,n in S.roots(170,lambda p:min(keep(p),.42-abs(p[0]),(p[2]-C.z)-.40)):S.card(S.grow(p,n,R(.46,.62),lambda q,t:Vector((q.x*.35,-.55-1.2*t,1.-1.0*t)),.13,6,curl=(.012,.8),up=.55,tight=.16),.15,rnd(1,2,2,3,4),1.,tilt=R(-.2,.2))
     elif name in('perm','afro'):
@@ -128,12 +141,12 @@ def beard(S,kind,k=1.):
     def mo(p):x=abs(p[0]);return min(mx+.10-x,(ny-.02-.30*max(0,x-.10))-p[1],p[1]-(my+.045-.75*max(0,x-mx+.10)),(p[2]-C.z)-.5) # upper lip, corners drop a little
     def ch(p):
         x=abs(p[0]);y=p[1]
-        if kind=='goatee':return max(min(.24-x,my-.135-y,y-cy+.10),min(x-mx+.02,mx+.13-x,my+.03-y,y-cy+.12))
+        if kind=='goatee':return min((p[2]-C.z)-.35,max(min(.25-x,my-.135-y,y-cy+.10),min(x-mx+.02,mx+.13-x,my+.03-y,y-cy+.12)))
         cheek=my+.06+(E-.18-my)*ss(mx+.02,.70,x)**1.1;low=cy-.16+(.62)*ss(.25,.80,x);return min(cheek-y,y-low,(p[2]-C.z)-.02,max(my-.12-y,x-mx+.01))
     kp=lambda p:mo(p) if kind=='moustache' else min(max(mo(p),ch(p)),(lip(p))*.2)
-    n=dict(moustache=300,goatee=420,beard=1150,full=1300)[kind];line=my+.022
+    n=dict(moustache=340,goatee=760,beard=1250,full=1500)[kind];line=my+.022
     for layer in(0,1): # a short dense undercoat, then the hairs one sees
-        for p,nr in S.roots(int(n*(.45 if layer==0 else .62)),lambda p:kp(p)*1.6-(.012 if layer==0 else 0)):
+        for p,nr in S.roots(int(n*(.45 if layer==0 else .62)),lambda p:kp(p)*1.6-(.012 if layer==0 else 0),lambda c:1+1.9*np.array([mo(p)>0 for p in c])):
             up=mo(p)>0;l=(.12 if up else .16 if kind!='full' else .36)*k*(R(.45,.65) if layer==0 else R(.75,1.2));sx=sg(p[0]);e=min(1,max(.30,kp(p)*8));ax=min(1,abs(p[0])/.22);l*=.55+.45*e
             if up:l=max(.035,min(l,(p.y-line)/(.90-.35*ax)))
             f=(lambda q,t:Vector((sx*(.12+.95*ax),-.95+.30*ax,.10-.2*t))) if up else (lambda q,t:Vector((-q.x*(.10+.35*t),-1,.22-.30*t)))
@@ -142,11 +155,11 @@ def brows(S,male,k=1.,w=1.,high=0.,arch=.6,slant=0.,gap=0.):
     """k: length of the hairs, w: thickness, high/arch/slant/gap: the shape that makes a face its own"""
     R=S.R;rnd=lambda *a:int(S.r.choice(a));M=S.M;base=M['lid']+(.105 if male else .135)+high;x0=M['ex']-.185+gap;x1=M['ex']+(.27 if male else .25)
     for s in(1,-1):
-        nb=int(95*(.55+.45*w))
+        nb=int(84*(.55+.45*w))
         for i in range(nb):
             t=i/(nb-1);x=s*(x0+(x1-x0)*t);c=.045*arch*math.sin(min(1.,t*1.25)*math.pi*.72)+slant*t-.05*max(0,t-.68)/.32;th=.036*w*(1-.62*t)*(.55+.45*min(1,t*6));h=S.T.ray_cast(Vector((x,base+c+R(-1,1)*th,S.H.front+1.)),Vector((0,0,-1)))
             if h[0] is None:continue
-            S.card(S.grow(h[0],h[1],R(.07,.115)*k,lambda q,u:Vector((s*(.45+.75*t),.70-1.15*t,0)),.012,2,up=.2,tight=.05,shell=False),.046,rnd(4,5,5,6),1.,group=3,hue=.10)
+            S.card(S.grow(h[0],h[1],R(.07,.115)*k,lambda q,u:Vector((s*(.45+.75*t),.70-1.15*t,0)),.012,2,up=.2,tight=.05,shell=False),.050,rnd(5,6,6,7),1.,group=3,hue=.10)
 def mesh(S,bones):
     """numbers of all cards in a mixed order: any first part of them is a thinner version of the whole"""
     o=S.r.permutation(len(S.cards));P=[];SD=[];N=[];T=[];UV=[];X=[];F=[];cnt=[]
