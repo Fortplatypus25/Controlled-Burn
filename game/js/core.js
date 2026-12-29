@@ -30,11 +30,12 @@ scene.fog = new THREE.FogExp2(FOG, .001); // only switches fog on: the shader pi
 export const SUN = new V3(-.82, .32, .47).normalize();
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
 const farNone = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); farNone.compareFunction = THREE.LessEqualCompare; farNone.needsUpdate = true;
-const noLamps = new THREE.DataTexture(new Uint32Array(2), 1, 1, THREE.RGIntegerFormat, THREE.UnsignedIntType); noLamps.internalFormat = 'RG32UI'; noLamps.needsUpdate = true;
+const noLamps = new THREE.DataTexture(new Uint32Array(4), 1, 1, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); noLamps.internalFormat = 'RGBA32UI'; noLamps.needsUpdate = true;
 const uv = (x, y, z) => ({ value: new V3(x, y, z) });
+const noGI = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1); noGI.needsUpdate = true;
 /** uniforms that every material gets: light colours, haze, wide shadow map, hill shadows and the lamp grid */
 export const shared = { uSun: { value: SUN }, uGlow: uv(-.82, .32, .47), uSunC: uv(5.4, 3.78, 2.32), uAmS: uv(1, 1.2, 1.4), uAmG: uv(.6, .47, .26), uAmW: uv(1.2, .7, .36), uHz0: uv(.30, .36, .45), uHz1: uv(.62, .50, .42), uHz2: uv(1.3, .8, .42), uMist: uv(.00026, .0022, .18),
-  tHill: { value: white }, tFar: { value: farNone }, farM: { value: new THREE.Matrix4().makeScale(0, 0, 0) }, tLG: { value: noLamps }, tLD: { value: white }, uLG: { value: new THREE.Vector4(0, 0, 1 / 8, 0) }, uRm: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) } };
+  tHill: { value: white }, tFar: { value: farNone }, farM: { value: new THREE.Matrix4().makeScale(0, 0, 0) }, tLG: { value: noLamps }, tLD: { value: white }, uLG: { value: new THREE.Vector4(0, 0, 1 / 8, 0) }, uRm: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, tGI: { value: noGI } };
 /** haze over the whole county and mist that lies in the creek valley (the creek falls 12.6 m per km towards +z) */
 export const AIR = `
 #ifndef AIR_H
@@ -54,7 +55,7 @@ export const LAMPS = `
 uniform highp usampler2D tLG;uniform highp sampler2D tLD;uniform vec4 uLG;
 uvec4 lampIds(vec3 w){vec2 g=(w.xz-uLG.xy)*uLG.z;if(uLG.w<.5||min(g.x,g.y)<0.||max(g.x,g.y)>=64.)return uvec4(0u);return texelFetch(tLG,ivec2(g),0);}
 uint lampId(uvec4 i,int k){return i[k>>2]>>uint((k&3)*8)&255u;}
-vec3 lamp(uint id,vec3 w,out vec3 L){vec4 a=texelFetch(tLD,ivec2(int(id),0),0);L=a.xyz-w;float d2=dot(L,L),r2=a.w*a.w;if(d2>=r2)return vec3(0.);L/=max(sqrt(d2),.01);vec4 c=texelFetch(tLD,ivec2(int(id),1),0);float q=1.-d2*d2/(r2*r2);float at=q*q/(d2+.35);if(c.a>-1.5){vec4 s=texelFetch(tLD,ivec2(int(id),2),0);at*=smoothstep(c.a,s.a,dot(-L,s.xyz));}return c.rgb*at;}
+vec3 lamp(uint id,vec3 w,out vec3 L){vec4 a=texelFetch(tLD,ivec2(int(id),0),0);L=a.xyz-w;float d2=dot(L,L),r2=a.w*a.w,bx=1.;if(d2>=r2)return vec3(0.);if(a.w<0.){vec4 e=texelFetch(tLD,ivec2(int(id),3),0),g=texelFetch(tLD,ivec2(int(id),4),0);vec2 d=w.xz-e.xy,l=vec2(d.x*g.x-d.y*g.y,d.x*g.y+d.y*g.x),q=e.zw-abs(l);bx=clamp(min(q.x,q.y)*12.+.5,0.,1.)*(1.-step(l.x,g.z)*step(l.y,g.w));if(bx<=0.)return vec3(0.);}L/=max(sqrt(d2),.01);vec4 c=texelFetch(tLD,ivec2(int(id),1),0);float q=1.-d2*d2/(r2*r2);float at=q*q/(d2+.35)*bx;if(c.a>-1.5){vec4 s=texelFetch(tLD,ivec2(int(id),2),0);at*=smoothstep(c.a,s.a,dot(-L,s.xyz));}return c.rgb*at;}
 /** light of all lamps on a matte surface; soft: how much also reaches the side that faces away */
 vec3 lampLit(vec3 w,vec3 n,float soft){uvec4 i=lampIds(w);vec3 o=vec3(0.),L;for(int k=0;k<16;k++){uint id=lampId(i,k);if(id==0u)break;vec3 c=lamp(id,w,L);o+=c*max(dot(n,L)*(1.-soft)+soft,0.);}return o;}
 #endif
@@ -76,20 +77,33 @@ float sunVis(float n,vec4 sc,vec3 w){vec3 c=sc.xyz/sc.w;vec2 e=abs(c.xy-.5)*2.;f
 `.replace(/FAR_TEXEL/g, '.0007');
 SC.lights_fragment_begin = SC.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= sunVis( receiveShadow ? $1 : 1.0, vDirectionalShadowCoord[ i ], cameraPosition - vViewPosition * mat3( viewMatrix ) );');
 SC.lights_pars_begin += LAMPS;
-// rooms: up to four boxes (middle and turn; half sizes and heights; share of sky light and mean light of its lamps). Inside, polished things mirror a simple room
-// (light ceiling, lit walls, dark floor, daylight from the windows in front) instead of the sky
+// rooms: up to four boxes (middle and turn; half sizes and heights; share; slopes of the roof). Inside, the light of the sky is replaced by what the rays of gi.js found:
+// the light that arrives at this point from the side it faces, and for polished things the light from the direction they mirror
 SC.aomap_fragment += `
 #ifdef STANDARD
-{ vec3 rw = cameraPosition - vViewPosition * mat3( viewMatrix ); for ( int i = 0; i < 4; i ++ ) { vec4 a = uRm[ i * 3 ], b = uRm[ i * 3 + 1 ], c = uRm[ i * 3 + 2 ]; if ( b.x <= 0. ) continue; vec2 d = rw.xz - a.xy; vec2 q = b.xy - abs( vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ) ); float e = smoothstep( -.25, .5, min( q.x, q.y ) ) * step( b.z, rw.y ) * step( rw.y, b.w ); if ( e <= 0. ) continue;
- reflectedLight.indirectDiffuse *= mix( 1., c.x, e ); reflectedLight.indirectDiffuse += c.yzw * e * .16 * material.diffuseColor;
+{ vec3 rw = cameraPosition - vViewPosition * mat3( viewMatrix ); for ( int i = 0; i < 4; i ++ ) { vec4 a = uRm[ i * 4 ], b = uRm[ i * 4 + 1 ], c = uRm[ i * 4 + 3 ]; if ( b.x <= 0. || rw.y < b.z || rw.y > b.w ) continue; vec2 d = rw.xz - a.xy; vec3 lp = vec3( d.x * a.z - d.y * a.w, rw.y, d.x * a.w + d.y * a.z ); vec2 q = b.xy - abs( lp.xz );
+ float e = smoothstep( -.05, .04, min( min( q.x, q.y ), min( c.x + c.y * abs( lp.x ), c.z + c.w * abs( lp.x ) ) - lp.y ) ); if ( e <= 0. ) continue;
+ vec3 hs = vec3( b.x, ( b.w - b.z ) * .5, b.y ), wn = inverseTransformDirection( normal, viewMatrix ), ln = vec3( wn.x * a.z - wn.z * a.w, wn.y, wn.x * a.w + wn.z * a.z ); lp.y -= ( b.z + b.w ) * .5;
+ #ifndef GI_AO
+ #define GI_AO 1.
+ #endif
+ reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, giAt( i, ( lp + ln * .30 ) / hs * .5 + .5, ln ) * material.diffuseContribution * GI_AO, e );
  #ifdef USE_ENVMAP
- vec3 rr = inverseTransformDirection( reflect( - geometryViewDir, normal ), viewMatrix ); vec3 rc = c.yzw * mix( mix( vec3( .42 ), vec3( .12, .09, .06 ), smoothstep( .1, -.45, rr.y ) ), vec3( 1.15, 1.05, .9 ), smoothstep( .05, .6, rr.y ) ); float wi = smoothstep( .35, .8, dot( rr.xz, a.wz ) ) * smoothstep( .5, .2, abs( rr.y - .05 ) );
- reflectedLight.indirectSpecular *= mix( 1., wi * .7 + .02, e ); reflectedLight.indirectSpecular += rc * ( material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y ) * e * clamp( 1.2 - material.roughness * .5, 0., 1. );
+ vec3 rr = inverseTransformDirection( reflect( - geometryViewDir, normal ), viewMatrix ); rr = normalize( vec3( rr.x * a.z - rr.z * a.w, rr.y, rr.x * a.w + rr.z * a.z ) ); vec3 far = ( sign( rr ) * hs - lp ) / ( abs( rr ) + 1e-4 ) * sign( rr ); float tr = max( min( far.x, min( far.y, far.z ) ), 0. );
+ vec3 rc = giAt( i, ( lp + rr * tr * mix( .72, .35, material.roughness ) ) / hs * .5 + .5, rr ); reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, rc * ( material.specularColorBlended * material.dfg.x + material.specularF90 * material.dfg.y ) * GI_SO, e );
  #endif
  } }
 #endif
 `;
-SC.aomap_pars_fragment += '\n#ifdef STANDARD\nuniform vec4 uRm[ 12 ];\n#endif\n';
+SC.aomap_pars_fragment += `
+#ifdef STANDARD
+uniform vec4 uRm[ 16 ];uniform highp sampler3D tGI;
+#ifndef GI_SO
+#define GI_SO 1.
+#endif
+vec3 giAt( int r, vec3 u, vec3 n ) { vec3 w = n * n, q = vec3( ( float( r ) * 20. + clamp( u.x * 20., .5, 19.5 ) ) / 80., clamp( u.y * 8., .5, 7.5 ) / 48., clamp( u.z, .025, .975 ) ); vec4 o = texture( tGI, q + vec3( 0., n.x > 0. ? 0. : 1. / 6., 0. ) ) * w.x + texture( tGI, q + vec3( 0., n.y > 0. ? 2. / 6. : 3. / 6., 0. ) ) * w.y + texture( tGI, q + vec3( 0., n.z > 0. ? 4. / 6. : 5. / 6., 0. ) ) * w.z; return o.rgb / max( o.a, .02 ); }
+#endif
+`;
 SC.lights_fragment_begin += `
 #if defined( RE_Direct ) && ! defined( NO_LAMPS )
 { vec3 lw = cameraPosition - vViewPosition * mat3( viewMatrix ); uvec4 li = lampIds( lw ); for ( int k = 0; k < 16; k ++ ) { uint id = lampId( li, k ); if ( id == 0u ) break; vec3 ld; vec3 lc = lamp( id, lw, ld ); if ( lc.r + lc.g + lc.b < .0004 ) continue;
