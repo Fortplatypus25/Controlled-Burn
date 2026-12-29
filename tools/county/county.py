@@ -37,11 +37,14 @@ EDGE_PTS = np.vstack([spline(p, 20) for p in [[(-2048, 150), (-1600, 120), (-115
 dp = cKDTree(EDGE_PTS).query(np.c_[X.ravel(), Z.ravel()], workers=-1)[0].reshape(N, N).astype(np.float32); vale = lerp(.10, 1, smooth(40, 620, dp + 70 * fbm(X, Z, 300, 2, 9)))
 mount = vale * smooth(.58, 1.03, e + .16 * fbm(X, Z, 760, 4, 5)) * np.clip(.85 - .30 * X / rr - .32 * Z / rr, .42, 1.35) * smooth(90, 640, dc)
 h = h + mount * (70 + 150 * np.clip(fbm(X, Z, 820, 6, 51, True) * .5 + .5, 0, 1) ** 1.25)
-u_ = (h - zf - 3.4) / 2.2; h = np.where(dc > 60, zf + 3.4 + 2.2 * np.where(u_ > 8, u_, np.log1p(np.exp(np.minimum(u_, 8)))), h)  # no hollows below the creek
+u_ = (h - zf - 3.4) / 2.2; h = lerp(h, zf + 3.4 + 2.2 * np.where(u_ > 8, u_, np.log1p(np.exp(np.minimum(u_, 8)))), smooth(40, 130, dc))  # no hollows below the creek
 bump = lambda x, z, a, s: a * np.exp(-((X - x) ** 2 + (Z - z) ** 2) / (2 * s * s))
 h = h + bump(-360, -1690, 62, 170) + bump(1500, 905, 58, 150) + bump(-820, 1560, 34, 190)
 pr('hills'); h = kept('erode', lambda a, b: erode(a, 340000, 7, b), h.astype(np.float64), np.clip(.06 + mount * 1.5, 0, 1)).astype(np.float32); pr('erosion')
 q = ((np.abs(X) / 335) ** 4 + (np.abs(Z) / 200) ** 4) ** .25; h = lerp(h, TOWN, smooth(1.4, 1.0, q))
+
+# valley sides that lean back like real ones, joined softly to the hills
+cv = zc + 3.0 + np.maximum(dc - 15 - 5 * fbm(X, Z, 90, 3, 92), 0) * (.42 + .30 * smooth(-.4, .5, fbm(X, Z, 160, 2, 93))); sm_ = np.clip(.5 + (cv - h) / 7, 0, 1); h = np.where(dc < 400, lerp(cv, h, sm_) - 3.5 * sm_ * (1 - sm_), h)
 
 # ---------- places: name, x, z, yaw (deg, front towards the road), flat radius, layout ----------
 SITES = [('Miller Farm', -600, -205, 0, 62, 'A'), ('Kessler Dairy', -930, 470, 90, 70, 'B'), ('Boone Place', -390, 600, 180, 58, 'C'), ('Tanner Horse Farm', 880, -260, -90, 62, 'H'), ('Hollis Orchard', 1050, 600, -90, 56, 'O'),
@@ -52,7 +55,11 @@ for n, x, z, yaw, rad, k in SITES:
     d = np.hypot(X - x, Z - z)
     if k == 'N': wl = float(sample(ndi.gaussian_filter(h, 6), x, z)) - 1.0; POND = [x, z, 44, round(wl, 2)]; dd = d + 5 * fbm(X, Z, 38, 2, 77); h = np.where(dd < 62, np.minimum(h, lerp(wl - 2.2, h + .4, smooth(20, 60, dd))), h); continue
     if k == 'Q': h = h - 13 * smooth(74, 52, d + 6 * fbm(X, Z, 30, 2, 71)) - 5 * smooth(44, 38, d); continue
-    m = sample(ndi.gaussian_filter(h, 10), x, z); h = lerp(h, m, smooth(rad * 1.75, rad * .92, d))
+    # the yard runs out into the slope around it: the steeper the hillside, the wider the run-out; and a yard on a slope keeps a little of the slope itself
+    hb = ndi.gaussian_filter(h, 10); m = float(sample(hb, x, z)); gy_, gx_ = [float(sample(g_, x, z)) for g_ in np.gradient(ndi.gaussian_filter(h, 24), S)]; tl = min(1, .045 / (math.hypot(gx_, gy_) + 1e-6)); plane = m + ((X - x) * gx_ + (Z - z) * gy_) * tl
+    ring = d + 9 * fbm(X, Z, 46, 2, 63); out = rad * 1.75
+    for _ in range(6): rg = (d > out - 6) & (d < out + 6); dh = float(np.abs(h - plane)[rg].max()); need = rad * .92 + max(rad * .83, 1.5 * dh / .40); out = min(max(out, need), rad * .92 + 190)
+    pr('site', n, 'run-out', round(out), 'step', round(dh, 1)); h = lerp(h, plane, smooth(out, rad * .92, ring))
 
 # ---------- roads ----------
 CLS = {'hwy': (3.7, 1.8, 14, 34), 'main': (7, 0, 3, 5), 'street': (4.5, 0, 3, 5), 'back': (4, 0, 3, 5), 'county': (3.1, .8, 9, 16), 'lane': (1.8, .4, 6, 8), 'drive': (1.6, .2, 3, 5)}  # half width, shoulder, blend, smoothing
@@ -71,7 +78,7 @@ def profile(P, cls, a=None, b=None):
     y = ndi.gaussian_filter1d(sample(h, P[:, 0], P[:, 1]).astype(float), CLS[cls][3] / 2, mode='nearest'); s = np.arange(len(P)) * 2.0
     if a is not None: y += (a - y[0]) * smooth(70 if len(P) > 70 else len(P), 0, s)
     if b is not None: y += (b - y[-1]) * smooth(70 if len(P) > 70 else len(P), 0, s[::-1])
-    d, i = ctree.query(P); near = d < 150; y[near] = np.maximum(y[near], (cw[i] + 5.6 - .8 * smooth(14, 120, d) - 5 * smooth(40, 150, d))[near]); y = gs(y, 3)
+    d, i = ctree.query(P); near = (d < 150) & (cls not in ('lane', 'drive')); y[near] = np.maximum(y[near], (cw[i] + 5.6 - .8 * smooth(14, 120, d) - 5 * smooth(40, 150, d))[near]); y = gs(y, 3 if cls in ('lane', 'drive') else 6)
     if cls in ('main', 'street', 'back'): y[:] = TOWN
     if a is not None: y[0] = a
     if b is not None: y[-1] = b
@@ -88,6 +95,27 @@ def near_road(x, z, kinds=('hwy', 'county', 'main', 'street', 'back')):
 rot = lambda yaw: (math.sin(math.radians(yaw)), math.cos(math.radians(yaw)))
 def loc(x, z, yaw, lx, lz): s, c = rot(yaw); return x + lx * c + lz * s, z - lx * s + lz * c
 GATES = {}
+def climb(p, q, grade=.13, st=8.0, pad=240):  # the cheapest way up a mountain for a lane: long climbs turn into switchbacks by themselves
+    import heapq
+    x0, z0 = min(p[0], q[0]) - pad, min(p[1], q[1]) - pad; nx, nz = int((max(p[0], q[0]) + pad - x0) / st) + 1, int((max(p[1], q[1]) + pad - z0) / st) + 1; gx, gz = np.meshgrid(x0 + np.arange(nx) * st, z0 + np.arange(nz) * st)
+    e = sample(ndi.gaussian_filter(h, 2), gx.clip(-2040, 2040), gz.clip(-2040, 2040)); bad = sample(dc, gx.clip(-2040, 2040), gz.clip(-2040, 2040)) < 60; K = [(a, b) for a in range(-3, 4) for b in range(-3, 4) if (a or b) and math.gcd(a, b) == 1]
+    s0 = (int((p[1] - z0) / st), int((p[0] - x0) / st)); t0 = (int((q[1] - z0) / st), int((q[0] - x0) / st)); best = {(s0, 0): 0}; pq = [(0, s0, 0)]; came = {}
+    while pq:
+        c, u, dr_ = heapq.heappop(pq)
+        if u == t0: break
+        if c > best.get((u, dr_), 1e18): continue
+        for i_, (a, b) in enumerate(K):
+            v = (u[0] + a, u[1] + b)
+            if not (0 <= v[0] < nz and 0 <= v[1] < nx) or bad[v]: continue
+            L = st * math.hypot(a, b); g_ = abs(float(e[v] - e[u])) / L; turn = 0
+            if dr_: a0, b0 = K[dr_ - 1]; co = (a * a0 + b * b0) / math.hypot(a, b) / math.hypot(a0, b0); turn = 0 if co > .9 else 6 * (1 - co) + (40 if co < -.2 else 0)
+            n = c + L * (1 + (g_ / grade) ** 3 * 1.5) + turn; k_ = (v, i_ + 1)
+            if n < best.get(k_, 1e18): best[k_] = n; came[k_] = (u, dr_); heapq.heappush(pq, (n, v, i_ + 1))
+    way = [(u, dr_)]
+    while way[-1] in came: way.append(came[way[-1]])
+    w_ = np.array([(x0 + b * st, z0 + a * st) for (a, b), _ in way[::-1]]); w_[0] = p; w_[-1] = q; sm = w_.copy()
+    for _ in range(2): sm[1:-1] = (sm[:-2] + sm[1:-1] * 2 + sm[2:]) / 4
+    pr('climb', len(w_), 'length', round(float(np.hypot(*np.diff(sm, axis=0).T).sum()))); return [tuple(a) for a in sm]
 for n, x, z, yaw, rad, k in SITES:  # a lane from the nearest road into each yard
     if k == 'N': continue
     g = loc(x, z, yaw, 0, {'L': 5, 'M': 5, 'Q': 30, 'T': 40, 'S': 60}.get(k, 14)); d, p, t, _ = near_road(*g, ('hwy', 'county')); m = (np.array(g) + p[:2]) / 2; nrm = np.array([-t[1], t[0]]); nrm *= np.sign(np.dot(nrm, np.array(g) - p[:2])); c1 = p[:2] + nrm * min(18, d * .4)
@@ -95,7 +123,9 @@ for n, x, z, yaw, rad, k in SITES:  # a lane from the nearest road into each yar
     if k == 'Y': pts += [tuple((c1 + f) / 2 + nrm[::-1] * 5)]
     elif d > 60: pts += [tuple((c1 + f) / 2 + nrm[::-1] * rng.uniform(-1, 1) * min(20, d * .1))]
     if np.hypot(*(f - np.array(g))) > 8 and d > 30: pts.append(tuple(f))
-    pts.append(g); GATES[n] = pts[0]; road('lane' if k not in 'KST' else 'county', spline(pts), float(p[2]), None, site=n)
+    pts.append(g)
+    if k in 'LMW': pts = climb(p[:2], g)
+    GATES[n] = pts[0]; road('lane' if k not in 'KST' else 'county', spline(pts), float(p[2]), None, site=n)
 
 # ---------- bridges ----------
 builds, props, cars, fences, trees_extra = [], [], [], [], []

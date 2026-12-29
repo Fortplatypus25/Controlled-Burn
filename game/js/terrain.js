@@ -75,7 +75,7 @@ const overMat = new THREE.RawShaderMaterial({ glslVersion: GL3, depthTest: false
   vertexShader: 'in vec3 position;in vec2 uv;in vec4 k;out vec2 w,q;flat out vec4 K;uniform vec3 pg;void main(){w=position.xy;q=uv;K=k;vec2 p=((w-pg.xy)/pg.z*128.+4.)/136.;gl_Position=vec4(p*2.-1.,0.,1.);}',
   fragmentShader: `precision highp float;in vec2 w,q;flat in vec4 K;layout(location=0) out vec4 oA;layout(location=1) out vec4 oB;${LAY}
 float band(float x,float c,float h){float a=max(TX*.7,.012);return smoothstep(h+a,h-a,abs(x-c))*min(1.,h*2./max(TX,h*2.));}
-M asphalt(vec2 w,float worn){vec3 b=nz(w,31.),c=nz(w,6.1);M r=get(12,2.6,w,vec3(.62));M q=get(13,3.1,w,vec3(.46));r=bl(r,q,smoothstep(.42,.66,b.r*.6+c.g*.4+worn));r.r=mix(r.r,.72,.5);return r;}
+M asphalt(vec2 w,float worn){vec3 b=nz(w,31.),c=nz(w,6.1);M r=get(12,2.6,w,vec3(.62));M q=get(13,3.1,w,vec3(.46));r=bl(r,q,smoothstep(.42,.66,b.r*.6+c.g*.4+worn));r.r=mix(r.r,.72,.5);vec2 g=nz(w+c.rg*2.4,13.).rg;float sn=min(abs(g.r-.47),abs(g.g-.53)),lw=.0042+TX*.02;float sk=smoothstep(lw,lw*.45,sn)*min(1.,.05/max(TX,.05))*step(.38,b.b);r.c=mix(r.c,vec3(.016),sk*.85);r.r=mix(r.r,.42,sk);return r;}
 void main(){TX=pg.z/128.;int t=int(K.x+.5);float x=q.x,y=q.y,hw=K.y,a=1.;vec3 b=nz(w,23.),c=nz(w,3.7);float n=(b.g-.5)*1.3+(c.r-.5)*.7;vec2 N=texture(tNrm,w/4096.).xy*2.-1.;M m;float paint=0.;vec3 pc=vec3(.72);
  if(t<=3){m=asphalt(w,(K.w-.5)*.25);float ax=abs(x);
   if(t==0){m.c*=1.-.16*exp(-pow((ax-1.85)/.55,2.));float g=smoothstep(-.10,.10,ax-hw-.22+n*.18);M s=get(8,1.9,w,vec3(.50,.48,.46));s=bl(s,get(15,2.6,w,vec3(1.9,1.75,1.5)),smoothstep(.4,.65,b.r));m=bl(m,s,g);a=smoothstep(hw+2.0,hw+1.1,ax+n*.8);
@@ -91,6 +91,13 @@ void main(){TX=pg.z/128.;int t=int(K.x+.5);float x=q.x,y=q.y,hw=K.y,a=1.;vec3 b=
  else if(t==10){m=M(vec3(.80,.80,.76),.5,vec2(0.),.6);a=smoothstep(hw+max(TX,.02),hw-.01,abs(x))*.75*smoothstep(.35,.55,c.g*.5+b.b*.5)*min(1.,hw*2./max(TX,.02));}
  else if(t==11){vec2 e=abs(q)-vec2(hw,K.z);float d=length(max(e,0.))+min(max(e.x,e.y),0.);m=get(7,2.4,w,vec3(1.15,1.05,.95));a=smoothstep(1.7,-.2,d+n*1.6)*.85;float ao=smoothstep(1.3,0.,d);m.c*=1.-.45*ao;if(d<0.)a=1.;}
  else if(t==12){m=get(14,2.6,w,vec3(1.45,1.55,1.65));float ax=abs(x);a=smoothstep(hw+.03,hw-.03,ax);m.c*=1.-.45*band(mod(y,1.5),.75,.018);}
+ else if(t>=13&&t<=18){vec2 u=q/vec2(hw,K.z);float d=length(u),e=min(y,K.z-y);vec3 cc=nz(w+K.w*91.,2.3);
+  if(t==13){m=M(vec3(.020,.018,.016),.30+.4*c.g,vec2(0.),.5);a=smoothstep(.95,.15,d+(cc.r-.5)*1.2)*.62*smoothstep(.22,.55,cc.g+(1.-d)*.4);}
+  else if(t==14){vec2 f=vec2(hw,K.z)-abs(q)+(cc.rg-.5)*.10;float g=min(f.x,f.y);m=asphalt(w+vec2(50.,K.w*70.),-.4);m.c*=.60+.25*K.w;m.r=.74;m.c=mix(m.c,vec3(.013),smoothstep(.075,.035,g));a=smoothstep(0.,.03,g)*.96;}
+  else if(t==15){m=M(vec3(.014,.013,.012),.6,vec2(0.),.5);a=smoothstep(.13,.06,abs(abs(x)-.74))*(.30+.5*c.g)*smoothstep(0.,3.,e)*K.w;}
+  else if(t==16){m=get(7,2.2,w,vec3(.90,.80,.70));float r=abs(abs(x)-.80);a=smoothstep(.30,.10,r+n*.05)*.9*smoothstep(0.,2.,e);m.c*=.8;}
+  else if(t==17){float f=1.-d+(b.g-.5)*.6+(c.r-.5)*.3;m=M(mix(vec3(.020,.018,.016),vec3(.22,.21,.20),smoothstep(.50,.72,c.g*.6+cc.b*.4)*.75),.95,vec2(0.),.4);a=smoothstep(0.,.10,f)*(.80+.2*c.b);}
+  else{m=get(7,1.8,w,vec3(.55,.46,.38));m.r=mix(.95,.25,smoothstep(.48,.70,cc.g+.25*(1.-d)));a=smoothstep(1.,.5,d+(cc.r-.5)*.8)*.95;}}
  else{float d=length(q),s=K.z;vec3 cc=nz(w+s*7.,5.3);
   if(t==20){m=get(4,1.9,w,vec3(1.02,.86,.66)*mix(vec3(1.),vec3(1.3,1.05,.45),s));a=smoothstep(1.,.15,d+(cc.r-.5)*.9)*.85*smoothstep(.36,.56,c.r+(1.-d)*.22);}
   else if(t==21){m=get(5,2.,w,vec3(1.6,1.25,.95));a=smoothstep(1.,.1,d+(cc.r-.5)*.7)*.8;}
@@ -148,11 +155,14 @@ function buildOver() {
   for (const c of ['drive', 'lane', 'county', 'back', 'street', 'main', 'hwy']) C.roads.forEach((r, i) => { if (r.c === c) strip(r.p, KIND[c], WID[c][0], WID[c][1], (i * 37 % 100) / 100); });
   for (const [x, z, w, d, , , n] of C.lots) for (let r = 0; r < n; r++) { const zz = n === 1 ? z + d / 2 - 4 : z - d / 2 + 5 + r * (d - 10) / (n - 1); for (let a = -w / 2 + 3; a <= w / 2 - 3; a += 2.9) strip([[x + a, zz - 2.5], [x + a, zz + 2.5]], 10, .05, .05, 0); }
   for (const p of paths) strip(p, 12, p.w || .9, .1, 0);
+  for (const m of marks) if (m.p) strip(m.p, m.k, m.hw || 1.1, .1, m.v ?? 1); else rect(m.x, m.z, m.w, m.d, m.r || 0, m.k, .3, m.v ?? .5);
   const geo = c => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(c.u, 2)); g.setAttribute('k', new THREE.Float32BufferAttribute(c.k, 4)); g.setIndex(c.i); const m = new THREE.Mesh(g, overMat); m.frustumCulled = false; return m; };
   vt.ch = ch.map(c => c.i.length ? geo(c) : null); const all = { p: [], u: [], k: [], i: [] }; for (const c of ch) { const n = all.p.length / 3; for (const k of ['p', 'u', 'k']) for (const v of c[k]) all[k].push(v); for (const v of c.i) all.i.push(v + n); } vt.all = geo(all);
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('d', new THREE.InstancedBufferAttribute(new Float32Array(1800), 3)); g.setAttribute('e', new THREE.InstancedBufferAttribute(new Float32Array(2400), 4));
   const m = overMat.clone(); m.uniforms = baseMat.uniforms; m.vertexShader = 'in vec3 position,d;in vec4 e;out vec2 w,q;flat out vec4 K;uniform vec3 pg;void main(){q=position.xy;w=d.xy+q*d.z;K=e;vec2 p=((w-pg.xy)/pg.z*128.+4.)/136.;gl_Position=vec4(p*2.-1.,0.,1.);}'; vt.dabs = new THREE.Mesh(g, m); vt.dabs.frustumCulled = false; vt.dabs.renderOrder = 1;
 }
+/** marks on the ground: {x, z, w, d, r (radians), k (13 oil, 14 tar patch, 17 burnt, 18 mud), v 0..1} or {p: [[x, z], ..], hw, k (15 skid marks, 16 ruts), v} */
+export const marks = [];
 export const paths = []; // concrete walks: arrays of [x,z], optional .w half width
 
 // ---------- the mesh ----------
@@ -166,7 +176,7 @@ float crop(ivec2 p){float a=min(min(cr1(p),cr1(p-ivec2(1,0))),min(cr1(p-ivec2(0,
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;varying float vCr;uniform sampler2D tBurn,tNz;uniform float uTime;vec3 vA;vec4 vB;vec2 vBurn;${VTGLSL}`)
     .replace('#include <map_fragment>', `vt(vWp,cameraPosition,vA,vB);vBurn=texture2D(tBurn,(vWp.xz+2048.)/4096.).rg;vec3 bn=texture2D(tNz,vWp.xz*.31).rgb;float ch=smoothstep(.12,.62,vBurn.r+(bn.g-.5)*.5*step(.02,vBurn.r));vec3 bc=mix(vec3(.014,.012,.011),vec3(.13,.12,.115),smoothstep(.55,.80,bn.r*.5+bn.b*.5)*.6);if(vCr>.02)vA*=mix(.30,1.,smoothstep(.1,1.6,vCr))*(1.+(texture2D(tNz,vec2((vWp.x+vWp.z)*.41,vCr*.11)).g-.5)*1.3*smoothstep(2.04,1.5,vCr));diffuseColor.rgb=mix(vA,bc,ch);`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(vB.b,.96,ch);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor*=mix(.30,1.,smoothstep(.86,.55,vB.b))*(1.-.6*ch);material.specularColorBlended=material.specularColor;')
-    .replace('#include <normal_fragment_maps>', 'vec2 nn=vB.xy*2.-1.;vec3 Nw=vec3(nn.x,sqrt(max(1.-dot(nn,nn),.05)),nn.y);normal=normalize((viewMatrix*vec4(Nw,0.)).xyz);')
+    .replace('#include <normal_fragment_maps>', 'vec2 nn=vB.xy*2.-1.;vec3 Nw=vec3(nn.x,sqrt(max(1.-dot(nn,nn),.05)),nn.y);float vg=smoothstep(-.004,.035,vA.g-vA.r*.95)*smoothstep(.70,.88,vB.b)*(1.-ch);Nw=normalize(Nw+vg*.62*vec3(SUND.x,0.,SUND.z));normal=normalize((viewMatrix*vec4(Nw,0.)).xyz);')
     .replace('#include <emissivemap_fragment>', `float em=vBurn.g*smoothstep(.50,.74,bn.b*.6+texture2D(tNz,vWp.xz*.083+uTime*.004).g*.6);totalEmissiveRadiance+=em*vec3(2.6,.50,.05)*(.7+.3*sin(uTime*5.+bn.r*40.));`);
   s.uniforms.uAlt = uAlt; s.uniforms.eye = eye; s.uniforms.uCrop = uCrop; };
 terrainMat.customProgramCacheKey = () => 'terrain'; const uAlt = U(0), eye = U(new V3()), uCrop = U(new THREE.Vector2(46, 82));

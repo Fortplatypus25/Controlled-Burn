@@ -27,7 +27,11 @@ def grey(c, mean=.62, keep=.12, contrast=1.):
     y = c @ np.array([.2126, .7152, .0722]); m = y.mean(); y = np.clip(m * (y / m) ** contrast, 0, None); g = y / y.mean() * mean; return np.clip(g[..., None] + (c / c.mean((0, 1)) - (c.mean(-1) / c.mean())[..., None]) * mean * keep, 0, 1)
 peelmap = scan('wood_peeling_paint_weathered'); pm = peelmap[0].mean(-1); pm = ndi.gaussian_filter((pm - pm.mean()) / pm.std(), .8, mode='wrap'); PEEL = np.clip(.5 - pm * .16 + octaves(40, 5) * .16, 0, 1)
 T = {}; NAMES = []
+def even(c, k=.85):
+    """takes out light and dark patches larger than a seventh of the picture: they would show as a pattern on long walls"""
+    c = np.broadcast_to(np.asarray(c, float), (Q, Q, 3)); y = c @ np.array([.2126, .7152, .0722]) + 1e-4; b = ndi.gaussian_filter(y, Q / 14, mode='wrap'); f = (b.mean() / b) ** k; m = ndi.gaussian_filter(c, (Q / 14, Q / 14, 0), mode='wrap') + 1e-4; hue = (m / m.mean((0, 1))) / (b / b.mean())[..., None]; return np.clip(c * f[..., None] / hue ** k, 0, 1)
 def put(name, size, c, n, r, a=None, metal=0, kind=0):
+    if name not in ('logend', 'hayend', 'awning', 'carpet', 'wallpb', 'mesh', 'lattice', 'roses'): c = even(c)
     T[name] = (np.broadcast_to(np.asarray(c, float), (Q, Q, 3)), n, np.broadcast_to(np.asarray(r, float), (Q, Q)), np.ones((Q, Q)) if a is None else a); NAMES.append((name, size, metal, kind))
 def S(n, size, name=None, gain=1., sat=1., nk=1., rough=None, metal=0, kind=0, tint=None, contrast=1., keep=.12, turn=False, a=None):
     c, nr, r, h = scan(n, turn=turn); y = c @ np.array([.2126, .7152, .0722]); c = (y[..., None] + (c - y[..., None]) * sat) * gain if tint is None else grey(c, tint, keep, contrast)
@@ -38,7 +42,7 @@ def S(n, size, name=None, gain=1., sat=1., nk=1., rough=None, metal=0, kind=0, t
 h = S('brown_planks_05', 1.15, 'clap', tint=.74, contrast=.7, keep=.1, rough=(.62, .7), kind=1); T['clap'] = (*T['clap'][:3], np.clip(PEEL * .75 + h * .30, 0, 1))
 h = S('brown_planks_03', 2.1, 'batten', tint=.70, contrast=.75, keep=.1, rough=(.74, .6), kind=1); T['batten'] = (*T['batten'][:3], np.clip(np.roll(PEEL.T, 91, 0) * .8 + h * .22, 0, 1))
 S('weathered_planks', 1.9, 'oldwood', gain=1.9, sat=.62, rough=(.86, .7)); S('brown_planks_07', .95, 'oldclap', gain=.85, sat=.7, rough=(.84, .7))
-S('red_brick', 1.15, 'brick', gain=.92, sat=.95, rough=(.86, .7)); S('red_brick_03', .86, 'brick2', gain=1.15, sat=.9, rough=(.84, .7)); S('factory_brick', .96, 'brick3', gain=.95, sat=.85, rough=(.86, .7))
+S('red_brick', 1.15, 'brick', gain=.80, sat=.74, rough=(.86, .7)); S('red_brick_03', .86, 'brick2', gain=1.05, sat=.78, rough=(.84, .7)); S('factory_brick', .96, 'brick3', gain=.95, sat=.85, rough=(.86, .7))
 S('painted_brick', 1.15, 'brickp', tint=.70, contrast=.8, keep=.05, rough=(.70, .6), kind=3); S('concrete_block_wall', 1.2, 'block', tint=.66, contrast=.6, keep=.05, nk=.9, rough=(.80, .6), kind=3)
 S('grey_roof_01', 2.9, 'shingle', tint=.62, contrast=.75, keep=.2, rough=(.90, .5)); S('corrugated_iron_02', 2.1, 'corr', tint=.62, contrast=.8, keep=.1, rough=(.52, .8), metal=0, kind=2); T['corr'] = (*T['corr'][:3], np.clip(.62 + octaves(46, 31) * .17 + noise(3, 60, 32) * .06, 0, 1))
 S('rusty_metal_04', 1.6, 'rust', gain=1.15, rough=(.84, .7), metal=0); S('bitumen', 3.2, 'tar', gain=1.4, sat=.5, rough=(.88, .5)); S('painted_concrete_02', 2.6, 'concrete', tint=.44, contrast=1.1, keep=.15, rough=(.84, .5))
