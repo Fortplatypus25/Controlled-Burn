@@ -1,4 +1,4 @@
-// What the people of Pickett County are called and what they say. Shown as small subtitles above whoever speaks nearby.
+// What the people of Tallow County are called and what they say. Shown as small subtitles above whoever speaks nearby.
 import { V3, clamp, camera, time } from './core.js';
 const pickBy = (l, r) => l[Math.floor(r * l.length) % l.length];
 const M1 = ['Earl', 'Walt', 'Roy', 'Dale', 'Hank', 'Clyde', 'Vernon', 'Leroy', 'Gus', 'Wayne', 'Duane', 'Otis', 'Merle', 'Harlan', 'Boyd', 'Curtis', 'Lonnie', 'Travis', 'Cody', 'Randy', 'Darrell', 'Floyd', 'Elmer', 'Russ', 'Virgil', 'Ned', 'Luther', 'Emmett', 'Buck', 'Jesse'];

@@ -1,0 +1,15 @@
+// node pack.mjs: all work/*.ao -> game/assets/cars/cars.bin (one deflated file: a line of json, then byte planes of small differences)
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { execFileSync } from 'node:child_process'; import { MeshoptEncoder as E } from 'meshoptimizer'; await E.ready; const D = new URL('.', import.meta.url).pathname, W = D + 'work/', OUT = D + '../../game/assets/cars/'; fs.mkdirSync(OUT, { recursive: true });
+const S = 32767 / 8; // positions: 8 m = 32767
+const names = fs.readdirSync(W).filter(f => f.endsWith('.ao')).map(f => f.slice(0, -3)).sort(), info = JSON.parse(execFileSync('python3', ['-c', `import numpy as np,json,sys\nprint(json.dumps({n:json.loads(str(np.load('${W}'+n+'.npz')['info'])) for n in sys.argv[1:]}))`, ...names], { maxBuffer: 1 << 26 }));
+const P = [], head = {}; let at = 0; const push = a => { P.push(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); at += a.byteLength; };
+const planes16 = (get, n) => { const lo = new Uint8Array(n), hi = new Uint8Array(n); let p = 0; for (let i = 0; i < n; i++) { const v = get(i); let d = (v - p) << 16 >> 16; p = v; d = (d << 1) ^ (d >> 31); lo[i] = d & 255; hi[i] = d >> 8 & 255; } push(lo); push(hi); }, plane8 = (get, n, delta = true) => { const o = new Uint8Array(n); let p = 0; for (let i = 0; i < n; i++) { const v = get(i); if (delta) { let d = (v - p) << 24 >> 24; p = v; o[i] = (d << 1) ^ (d >> 31); } else o[i] = v; } push(o); };
+const c16 = v => Math.max(-32767, Math.min(32767, Math.round(v))); let tot = 0;
+for (const n of names) {
+  const b = fs.readFileSync(W + n + '.ao'), h = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + h)), L = [];
+  for (const m of H) { const o = b.byteOffset + 4 + h + m.at, ab = b.buffer.slice(o, o + m.nv * 36 + m.ni * 4), F = new Float32Array(ab, 0, m.nv * 8), I = new Uint32Array(ab, m.nv * 32, m.ni).slice(), A = new Uint8Array(ab, m.nv * 32 + m.ni * 4, m.nv * 4), [remap, nv] = E.reorderMesh(I, true, true), inv = new Uint32Array(nv); for (let i = 0; i < m.nv; i++) if (remap[i] !== 0xffffffff) inv[remap[i]] = i;
+    L.push({ k: m.k, nv, ni: m.ni, at }); for (let c = 0; c < 3; c++) planes16(i => c16(F[inv[i] * 8 + c] * S), nv); for (let c = 0; c < 3; c++) plane8(i => Math.round(F[inv[i] * 8 + 3 + c] * 127), nv); for (let c = 0; c < 2; c++) planes16(i => c16(F[inv[i] * 8 + 6 + c] * 8191), nv); for (let c = 0; c < 4; c++) plane8(i => A[inv[i] * 4 + c], nv, c === 3);
+    const lo = new Uint8Array(m.ni), hi = new Uint8Array(m.ni); let top = 0; for (let i = 0; i < m.ni; i++) { const c = top - I[i]; if (c < 0) throw Error('order'); if (!c) top++; lo[i] = c & 255; hi[i] = c >> 8; if (c > 65535) throw Error('too many'); } push(lo); push(hi); tot += m.ni / 3; }
+  head[n] = { ...info[n], lod: L };
+}
+const j = Buffer.from(JSON.stringify(head)), s = Buffer.alloc(4); s.writeUInt32LE(j.length); const z = zlib.deflateSync(Buffer.concat([s, j, ...P]), { level: 9 }); fs.writeFileSync(OUT + 'cars.bin', z); console.log(names.length, 'models', tot | 0, 'triangles,', at, 'bytes ->', z.length);

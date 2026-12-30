@@ -20,3 +20,5 @@ tools/county/work/
 
 # work files of the people builder
 tools/people/work/
+tools/cars/work/
+tools/cars/__pycache__/
