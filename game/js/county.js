@@ -1,7 +1,7 @@
 // The county as the game sees it: loads everything in the right order, keeps all of it moving once per frame, and knows where each mode begins.
 import * as THREE from 'three';
 import { V3, clamp, quality, camera, eye } from './core.js';
-import { loadLand, heightAt, groundAt, solids, spot } from './land.js'; import { loadKit } from './kit.js';
+import { loadLand, heightAt, groundAt, solids, spot } from './land.js'; import { loadKit } from './kit.js'; import { loadCars } from './cars.js';
 import { buildKit, tickPlace, beforeDraw, world } from './place.js'; import { buildTerrain, setupPages, updateTerrain, vtInfo } from './terrain.js';
 import { buildPlants, tickPlants, plantQuality, wade, pu, wind, lean } from './plants.js'; import { buildLeaves, tickLeaves } from './leaves.js'; import { tickBirds } from './birds.js';
 import { day, tickDay, setHour } from './day.js'; import { wireSize } from './wires.js';
@@ -13,7 +13,7 @@ export const PLACES = { title: [-176, 936, 0, 18.35], square: [66, -30, Math.PI,
 export const LOAD_STEPS = 7;
 /** step(text) is called before each part, so that the bar can move */
 export async function loadCounty(step) {
-  await step('Surveying the county'); await loadLand(); await step('Unpacking the hardware store'); await loadKit(); await step('Raising barns and stringing wire'); await buildKit(); await step('Laying out the ground'); await buildTerrain(); await step('Sowing wheat and corn'); await buildPlants(); await step('Shaking down the leaves');
+  await step('Surveying the county'); await loadLand(); await step('Unpacking the hardware store'); await Promise.all([loadKit(), loadCars()]); await step('Raising barns and stringing wire'); await buildKit(); await step('Laying out the ground'); await buildTerrain(); await step('Sowing wheat and corn'); await buildPlants(); await step('Shaking down the leaves');
   await buildLeaves(() => new THREE.TextureLoader().loadAsync('./assets/county/life.webp').then(t => { t.anisotropy = 4; return t; })); await step('Waiting for the light'); setHour(day.h); wireSize(innerWidth, innerHeight); addEventListener('resize', () => wireSize(innerWidth, innerHeight));
 }
 let level = ''; const sun = new V3();

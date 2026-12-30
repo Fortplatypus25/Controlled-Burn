@@ -1,4 +1,4 @@
-"""Builds the people of Pickett County from MakeHuman parts (CC0): body with its own face, clothes repainted for a farm town in 1994,
+"""Builds the people of Tallow County from MakeHuman parts (CC0): body with its own face, clothes repainted for a farm town in 1994,
 hats, beards and masks made here. Writes work/<name>.raw (geometry for pack.mjs) and the two textures of each person.
 usage: MHDATA=<folder with the packs and pictures> python3 build.py [names]"""
 import sys,os,math,json

@@ -106,6 +106,10 @@ function born(s, at) {
   if (s.i >= 0) live.set(s, e); else walkers++; if (s.grp) s.grp.who.push(e); folk.add(e);
   if (s.do === 'seat') { e.do('seated'); e.fade = 0; e.body.dist = 1; e.animate(.016, 0); const hy = e.body.at('Hips', a).y - e.p.y; e.seatY = e.p.y = (s.y ?? heightAt(s.x, s.z)) + s.seat + .085 * e.sc - hy; e.top = s.top || null; } else if (s.do === 'walk') e.way = at.way; game.enemies.push(e); return e;
 }
+/** somebody who wasn't one of the residents so far, a driver or a rescued victim, stays here as one of them. m: how they behave first */
+export function adopt(e, m = 'watch', o = {}) {
+  e.spot = { i: -1, do: 'stay', x: e.p.x, z: e.p.z, yaw: e.yaw, acts: [[null, 9, 20]], ...o.spot }; if (!e.name) e.name = nameOf(e.woman, h11(e.id * .7), h11(e.id * 1.9)); e.folk = true; e.m = 'calm'; e.mt = 0; e.ai = -1; e.at = 0; e.fear = o.fear ?? 0; e.nt = rand(0, 5); e.lt = 0; e.keep = o.keep ?? 60; e.stay = 1; const u = h11(e.id * 3.3); e.tem = o.tem || (u < .6 ? 'run' : u < .8 ? 'freeze' : e.woman ? 'cower' : 'bold'); e.nerve = o.nerve ?? .5 + .8 * h11(e.id * 4.1); e.brain = live1; e.onHurt = hurt; e.onDeath = died; e.onBurn = () => { e.fear = 3; }; const g = e.onGone; e.onGone = () => { folk.delete(e); walkers--; g?.(); }; walkers++; folk.add(e); e.st = 'live'; e.scene = false; if (!game.enemies.includes(e)) game.enemies.push(e); if (m !== 'calm') { e.fear = max(e.fear, m === 'run' ? 1.6 : .3); mode(e, m); if (m === 'run') { e.scaredOnce = 1; escape(e); e.et = .9; } } return e;
+}
 function stream(P) {
   const lim = (LIMIT[quality.level] || 24), cam = camera.position; let n = folk.size;
   for (const e of folk) { if (e.dead || e.disposed) continue; const s = e.spot, d = hypot(e.p.x - P.x, e.p.z - P.z), stay = s.i < 0 ? d < 130 : d < 135 && (active(s) || e.m !== 'calm'); if (!stay && unseen(e.p.x, e.p.y, e.p.z) || d > 175) leave(e); }
@@ -138,6 +142,7 @@ function feel(e, dt) {
   const loud = top.k === 'blast' || top.k === 'shot'; if (loud && e.heard !== top.p) { e.heard = top.p; e.fear += g * .55; e.start = 1; } else e.fear += g * dt * (top.k === 'fire' ? .8 : 1.1); e.fear = min(e.fear, 2.4);
 }
 /** people near p are grateful */
+game.crime = (p, k) => crime(p, k === 'car' ? .7 : k === 'person' ? 1 : k);
 export function cheer(p, kind = 'absorb', r = 26) { let n = 0; for (const e of folk) if (!e.dead && !e.foe && e.p.distanceTo(p) < r) { e.fear *= .3; e.glad = 1; if (n < 2 && tell(e, kind, 2)) n++; if (e.m !== 'calm' && e.m !== 'run') mode(e, 'watch'); } return n; }
 
 // ---------- one person's head ----------

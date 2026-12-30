@@ -17,7 +17,7 @@ const KINDS = { s_bin: K(9, 60, 'metal'), s_bin_old: K(9, 60, 'metal'), crates: 
   s_sofa: K(46, 40, 'cloth'), s_tv: K(22, 18, 'glass'), s_chair_w: K(6, 18, 'wood'), s_armchair: K(30, 30, 'cloth'), s_table_long: K(26, 34, 'wood'), s_carton: K(4, 10, 'plast'), s_suitcase: K(6, 20, 'cloth'), s_basket: K(2, 10, 'wood'), s_bucket: K(2, 60, 'metal'), s_toolbox: K(9, 80, 'metal'), s_toolcart: K(40, 80, 'metal'), s_jerry: K(16, 16, 'metal'), s_drum: K(24, 60, 'metal'), s_drum_red: K(26, 26, 'metal'),
   s_barrier: K(30, 60, 'plast'), s_chest2: K(30, 34, 'wood'), s_cement: K(25, 30, 'stone'), s_tub: K(20, 90, 'metal'), s_boombox: K(5, 16, 'plast'), s_milkcrate: K(2, 30, 'plast'), s_planter: K(26, 26, 'stone'), s_gasbottle: K(28, 28, 'metal'), s_aircon: K(34, 60, 'metal', 1), s_plastchair: K(4, 20, 'plast'), s_guitar: K(2, 8, 'wood'), s_ladder: K(9, 60, 'metal'), s_football: K(.6, 99, 'rubber'), s_waterer: K(12, 60, 'metal') };
 const SIGNS = /^(r_|y_|danger|campsign|vista)/, BOOM = { s_drum_red: .7, s_gasbottle: .55, s_jerry: .4 }, ROUND = /^(s_bin|barrel|s_drum|s_gasbottle|tyres|s_bucket|chopblock|bale|s_football)/;
-const kindOf = n => KINDS[n] !== undefined ? KINDS[n] : SIGNS.test(n) ? K(9, 40, n[0] === 'y' ? 'wood' : 'metal', 3) : null;
+const HV = new V3(); const kindOf = n => KINDS[n] !== undefined ? KINDS[n] : SIGNS.test(n) ? K(9, 40, n[0] === 'y' ? 'wood' : 'metal', 3) : null;
 // ---------- every loose thing has a small record; only those near the player are looked at ----------
 export const props = [], all = []; const cells = new Map(), key = (x, z) => ((z + 2048) >> 4) * 256 + ((x + 2048) >> 4); let beat = 0;
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new V3(), _s = new V3(), _v = new V3(), _u = new V3();
@@ -27,6 +27,10 @@ function record(it) {
     m: { position: new V3(), quaternion: new THREE.Quaternion() }, b: null, hp: k.hp, heat: 0, burn: 0, lit: false, dead: false, moved: false, em: 0, boom: it.m.info.boom || BOOM[it.name] || 0 };
   it.M.decompose(_p, p.m.quaternion, _s); p.m.position.copy(p.c).applyMatrix4(it.M); it.p = p; all.push(p); cell(p); for (const o of it.solids) touchable(p, o); return p;
 }
+/** other modules may bring their own things (vehicles, animals): p needs m.position, k, s */
+export const addThing = p => { all.push(p); cell(p); }, cellOf = p => cell(p), dropThing = p => { const i = all.indexOf(p); if (i >= 0) all.splice(i, 1); const l = cells.get(p.key), j = l ? l.indexOf(p) : -1; if (j >= 0) l.splice(j, 1); const n = props.indexOf(p); if (n >= 0) props.splice(n, 1); };
+/** the point of a thing that is nearest to v */
+export const nearOf = (p, v, out) => p.near ? p.near(v, out) : out.copy(p.m.position);
 function cell(p) { const k = key(p.m.position.x, p.m.position.z); if (p.key === k) return; if (p.key !== undefined) { const l = cells.get(p.key), i = l.indexOf(p); if (i >= 0) l.splice(i, 1); } let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(p); p.key = k; }
 /** walking into light things pushes them over */
 function touchable(p, o) { o.touch = (c, v) => { if (p.k.hold > v || p.k.kg > 60 || v < 2.2) return; wake(p); const d = _v.copy(p.m.position).sub(c.p).setY(0).normalize(); p.b.velocity.x += d.x * v * .7; p.b.velocity.z += d.z * v * .7; p.b.velocity.y += v * .16; sfx.knock(p.kind, p.m.position, v / 16); }; }
@@ -39,6 +43,7 @@ export function nearProps(x, z, r, out = []) {
 const awake = new Set(), burning = new Set(), restless = new Set();
 /** hands a thing over to the physics engine */
 export function wake(p) {
+  if (p.car || p.beast) return null;
   if (p.b) { p.b.wakeUp(); return p.b; } if (p.dead) return null; const { it, k, e } = p; for (const o of it.solids) delSolid(o); if (p.box) delSolid(p.box); p.moved = true; restless.add(p);
   if (awake.size > 44) { let far = null, fd = 0; for (const q of awake) { const d = q.m.position.distanceToSquared(game.player.p); if (d > fd) { fd = d; far = q; } } if (far) rest(far); }
   const b = p.b = new CANNON.Body({ mass: k.kg, collisionFilterGroup: G.PROP, collisionFilterMask: G.STATIC | G.PROP | G.RAG | G.CAR, linearDamping: .06, angularDamping: .18, allowSleep: true, sleepSpeedLimit: .35, sleepTimeLimit: .7 });
@@ -63,13 +68,13 @@ export function putBack(p) {
   if (p.moved || p.dead) for (const o of p.it.solids) { delSolid(o); addSolid(o); } p.hp = p.k.hp; p.heat = p.burn = 0; p.lit = p.dead = p.moved = false; p.it.dark = false; burning.delete(p); restless.delete(p);
 }
 export function resetProps() { for (const p of [...restless]) putBack(p); }
-const HOT = [], kindle = p => { if (!p.lit && (p.k.fuel || p.boom)) { burning.add(p); restless.add(p); } };
-export const hooks = { blast: null, heat: null, pump: null };
+const HOT = [], kindle = p => { if (p.car || p.beast) return hooks.warm?.(p); if (!p.lit && (p.k.fuel || p.boom)) { burning.add(p); restless.add(p); } };
+export const hooks = { blast: null, heat: null, pump: null, car: null, warm: null, near: (x, z, r, out) => nearProps(x, z, r, out) };
 /** heat for everything within r metres: loose things here, grass, trees and houses through the hook */
-export function heatProps(p, r, amt) { for (const o of nearProps(p.x, p.z, r, HOT)) { const d = o.m.position.distanceTo(p); if (d < r + o.s) { o.heat += amt * (1 - clamp(d / (r + o.s)) * .6); kindle(o); } } hooks.heat?.(p, r, amt); }
+export function heatProps(p, r, amt) { for (const o of nearProps(p.x, p.z, r, HOT)) { const d = nearOf(o, p, HV).distanceTo(p); if (d < r + (o.near ? 0 : o.s)) { o.heat += amt * (1 - clamp(d / (r + o.s)) * .6); kindle(o); } } hooks.heat?.(p, r, amt); }
 /** imp: change of speed in m/s for something of 15 kg */
-export function hurtProp(p, dmg, imp) {
-  if (p.dead) return; if (imp) { const l = imp.length(), k = clamp(15 / p.k.kg, .05, 1.25); if (l > p.k.hold && l * k > .25) { const b = wake(p); if (b) { b.velocity.x += imp.x * k; b.velocity.y += imp.y * k; b.velocity.z += imp.z * k; b.angularVelocity.x += rand(-4, 4) * k; b.angularVelocity.y += rand(-3, 3) * k; b.angularVelocity.z += rand(-4, 4) * k; } } }
+export function hurtProp(p, dmg, imp, at, blast) {
+  if (p.dead) return; if (p.car) return hooks.car?.(p, dmg, imp, at, blast); if (imp) { const l = imp.length(), k = clamp(15 / p.k.kg, .05, 1.25); if (l > p.k.hold && l * k > .25) { const b = wake(p); if (b) { b.velocity.x += imp.x * k; b.velocity.y += imp.y * k; b.velocity.z += imp.z * k; b.angularVelocity.x += rand(-4, 4) * k; b.angularVelocity.y += rand(-3, 3) * k; b.angularVelocity.z += rand(-4, 4) * k; } } }
   const st = p.k.stuff; p.hp -= dmg; if (p.heat > 0) kindle(p); if (p.hp <= 0) { if (p.boom) explodeProp(p); else if (st === 'metal' || st === 'rubber') p.hp = p.k.hp * .5; else breakProp(p); }
 }
 function explodeProp(p) { if (p.dead) return; const c = p.m.position.clone(), w = p.boom; hide(p); explode(c, w, p.k.kg > 100 ? 1 : 0); chunks(c, 5 + w * 6 | 0, 'metal', .6, 8 + w * 4); if (p.it.name === 'gaspump') hooks.pump?.(p, c); }

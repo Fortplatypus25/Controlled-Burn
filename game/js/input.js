@@ -1,13 +1,13 @@
 // Keyboard and mouse, or one controller: whichever was used last, never both at once. Both fill the same action state.
 import { canvas, clamp } from './core.js';
-export const inp = { mx: 0, my: 0, lx: 0, ly: 0, pad: false, padName: '', family: 'xbox', sens: 1, invert: false, dead: .14, locked: false, h: {}, p: {}, r: {}, heldT: {}, rumbleOn: true, echo: false, unknown: false, lostPad: false, lostLock: false };
+export const inp = { mx: 0, my: 0, lx: 0, ly: 0, gas: 0, brake: 0, drive: false, pad: false, padName: '', family: 'xbox', sens: 1, invert: false, dead: .14, locked: false, h: {}, p: {}, r: {}, heldT: {}, rumbleOn: true, echo: false, unknown: false, lostPad: false, lostLock: false };
 export const menu = { open: false };
 
 // ---------- what each input does ----------
 // One input, one action. The combo button (LB / L1) does nothing alone: held, it gives other buttons a second meaning, written '+A'.
 export const DEF = {
-  key: { fwd: ['KeyW'], lft: ['KeyA'], rev: ['KeyS'], rgt: ['KeyD'], jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], dodge: ['KeyQ'], slide: ['KeyC'], step: ['KeyE'], geyser: ['KeyX'], wings: ['KeyB'], fly: ['KeyV'], light: ['Mouse0'], heavy: ['KeyR'], lash: ['KeyT'], shoot: ['Mouse2'], flame: ['KeyF'], grenade: ['KeyG'], drain: ['KeyZ'], ult: ['Digit1'], tree: ['Tab'], pause: ['KeyP'] },
-  pad: { jump: 'A', sprint: 'L3', dodge: 'B', slide: '+B', step: 'R3', geyser: '+A', wings: 'LT', fly: 'RB', light: 'X', heavy: 'Y', lash: '+X', shoot: 'RT', flame: '+RT', grenade: '+Y', drain: 'DOWN', ult: 'UP', tree: 'VIEW', pause: 'MENU' },
+  key: { fwd: ['KeyW'], lft: ['KeyA'], rev: ['KeyS'], rgt: ['KeyD'], jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], dodge: ['KeyQ'], slide: ['KeyC'], step: ['KeyE'], geyser: ['KeyX'], wings: ['KeyB'], fly: ['KeyV'], light: ['Mouse0'], heavy: ['KeyR'], lash: ['KeyT'], shoot: ['Mouse2'], flame: ['KeyF'], grenade: ['KeyG'], drain: ['KeyZ'], ult: ['Digit1'], use: ['KeyH'], bag: ['KeyI'], map: ['KeyM'], item: ['KeyJ'], tree: ['Tab'], pause: ['KeyP'] },
+  pad: { jump: 'A', sprint: 'L3', dodge: 'B', slide: '+B', step: 'R3', geyser: '+A', wings: 'LT', fly: 'RB', light: 'X', heavy: 'Y', lash: '+X', shoot: 'RT', flame: '+RT', grenade: '+Y', drain: 'DOWN', ult: 'UP', use: 'RIGHT', bag: 'LEFT', map: '+RIGHT', item: '+LEFT', tree: 'VIEW', pause: 'MENU' },
   mod: 'LB', swap: false, device: 'auto', names: 'auto' };
 const MENU = { key: { Escape: 'pause', KeyP: 'pause', Tab: 'tree', Enter: 'ok', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }, pad: { A: 'ok', B: 'back', VIEW: 'tree', PAD: 'tree', MENU: 'pause', UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right' } };
 export const ACTIONS = [...new Set([...Object.keys(DEF.pad), ...Object.values(MENU.key), ...Object.values(MENU.pad)])];
@@ -17,6 +17,9 @@ function index() { keyMap = { Escape: 'pause' }; padMap = { PAD: 'tree' }; for (
 export function saveBinds() { index(); try { localStorage.setItem(STORE, JSON.stringify({ ...binds, layouts })); } catch { } }
 try { const s = JSON.parse(localStorage.getItem(STORE)) || {}, str = v => typeof v === 'string' && v;
   for (const a in DEF.key) if (Array.isArray(s.key?.[a]) && s.key[a].length && s.key[a].every(str)) binds.key[a] = s.key[a]; for (const a in DEF.pad) if (str(s.pad?.[a])) binds.pad[a] = s.pad[a]; for (const k of ['mod', 'device', 'names']) if (str(s[k])) binds[k] = s[k]; binds.swap = !!s.swap; if (s.layouts && typeof s.layouts === 'object') layouts = s.layouts;
+  // an action that is newer than the saved setup takes a free place if its usual one is in use
+  const SPARE = { key: ['KeyK', 'KeyL', 'KeyN', 'KeyO', 'KeyU', 'KeyY', 'Digit2', 'Digit3'], pad: ['+UP', '+DOWN', '+RT', '+LT', '+RB', '+B', '+X', '+Y'] };
+  for (const d of ['key', 'pad']) for (const a in DEF[d]) if (s[d] && !s[d][a]) { const used = new Set(Object.entries(binds[d]).filter(e => e[0] !== a).flatMap(e => e[1])), now = [].concat(binds[d][a]); if (now.some(x => used.has(x))) { const f = SPARE[d].find(x => !used.has(x)); if (f) binds[d][a] = d === 'key' ? [f] : f; } }
   for (const d of ['key', 'pad']) { const all = Object.values(binds[d]).flat(); if (new Set(all).size < all.length) binds[d] = copy(DEF[d]); } } catch { }
 index();
 /** Give an action a new input. If another action had it, the two swap; returns the actions that moved. */
@@ -56,6 +59,8 @@ function guess(g, split) { // best guess for a controller the browser has no lay
   const face = familyOf(id) === 'nin' ? ['A', 'B', 'X', 'Y'] : ['X', 'A', 'B', 'Y']; return lay([...face, 'LB', 'RB', 'LT', 'RT', 'VIEW', 'MENU', 'L3', 'R3', 'HOME', 'PAD'].slice(0, fox ? n - 4 : 14), A < 6 ? [0, 1, 2, 3] : [0, 1, 2, 5], dpad);
 }
 const pushed = q => !!q && (q.pressed || q.value > .35);
+/** how far a trigger is pulled, 0..1; a controller that only knows on and off gives 0 or 1 */
+const pull = n => { const t = cur?.L[n]; if (!t || !cur.free[n]) return 0; if (t[0] === 'b') { const q = cur.g.buttons[t[1]]; return q ? clamp(q.value || (q.pressed ? 1 : 0)) : 0; } if (t[0] === 'a') return clamp((((cur.g.axes[t[1]] ?? t[3]) - t[3]) * t[2] / (1 - t[3] * t[2]) - .04) / .94); return cur.on.has(n) ? 1 : 0; };
 /** Position of a D-pad that reports as one axis: 0 up, 2 right, 4 down, 6 left, -1 let go */
 export const hatPos = v => { const p = (v + 1) * 3.5, r = Math.round(p); return r >= 0 && r < 8 && Math.abs(p - r) < .13 ? r : -1; };
 function isDown(g, t) { if (t[0] === 'b') return pushed(g.buttons[t[1]]); const v = g.axes[t[1]] ?? 0; if (t[0] === 'a') return (v - t[3]) * t[2] > .5; const p = hatPos(v); return p >= 0 && [0, 1, 7].includes((p - t[2] + 8) % 8); }
@@ -129,7 +134,7 @@ function capture(dt) {
 // ---------- once a frame ----------
 let wasOpen = false, run = 0, run0 = false; const latch = new Map(); // what each held input means, fixed at the moment it was pressed
 export function pollInput(dt) {
-  T += dt; real = performance.now(); const h = {}; for (const a of ACTIONS) h[a] = false; inp.lx = inp.ly = inp.mx = inp.my = 0; readPads(dt);
+  T += dt; real = performance.now(); const h = {}; for (const a of ACTIONS) h[a] = false; inp.lx = inp.ly = inp.mx = inp.my = inp.gas = inp.brake = 0; readPads(dt);
   const open = menu.open, force = binds.device; if (open !== wasOpen) { wasOpen = open; for (const k of latch.keys()) latch.set(k, null); run = 0; } // anything held across a menu change is ignored until released
   while (late.length && T - late[0][1] > .07) { const [c, t] = late.shift(); if (lastHit > t - .16) echoed(); else if (force === 'pad' && cur) h[(open ? MENU.key : keyMap)[c]] = true; else taps.add(c); }
   if (lostAt >= 0 && T - lostAt > .07) { if (!inp.pad && lastHit < lostAt - .16) inp.lostLock = true; lostAt = -1; }
@@ -138,17 +143,17 @@ export function pollInput(dt) {
   if (force === 'kb' || !cur) inp.pad = false; else if (force === 'pad' || cur.hit || cur.push) { if (taps.size && (cur.hit || cur.push)) echoed(); inp.pad = true; keys.clear(); taps.clear(); dx = dy = drift = 0; } else if (taps.size || drift >= 60) { inp.pad = false; drift = 0; }
   drift = Math.max(0, drift - 90 * dt); const down = new Set(), hold = (id, act) => { down.add(id); if (!latch.has(id)) latch.set(id, act || null); };
   if (!inp.pad) {
-    for (const c of new Set([...keys, ...taps])) hold('k' + c, (open ? MENU.key : keyMap)[c]); // a tap shorter than a frame still counts
-    const d = a => binds.key[a].some(c => keys.has(c)) ? 1 : 0, x = d('rgt') - d('lft'), y = d('fwd') - d('rev'), l = Math.hypot(x, y); if (l) { inp.lx = x / l; inp.ly = y / l; }
+    for (const c of new Set([...keys, ...taps])) hold('k' + c, open ? MENU.key[c] || (/^(bag|map)$/.test(keyMap[c]) ? keyMap[c] : null) : keyMap[c]); // a tap shorter than a frame still counts
+    const d = a => binds.key[a].some(c => keys.has(c)) ? 1 : 0, x = d('rgt') - d('lft'), y = d('fwd') - d('rev'), l = Math.hypot(x, y); if (l) { inp.lx = x / l; inp.ly = y / l; } if (inp.drive) { inp.lx = x; inp.gas = d('fwd'); inp.brake = d('rev'); }
     inp.mx = dx * .0022 * inp.sens; inp.my = dy * .0022 * inp.sens;
   } else {
-    const a = cur.ax, [X, Y, RX, RY] = binds.swap && !open ? [a[2], a[3], a[0], a[1]] : a, m = cur.on.has(binds.mod); inp.lx = X; inp.ly = -Y; inp.mx = RX * 3.3 * dt * inp.sens; inp.my = RY * 2.3 * dt * inp.sens;
+    const a = cur.ax, [X, Y, RX, RY] = binds.swap && !open ? [a[2], a[3], a[0], a[1]] : a, m = cur.on.has(binds.mod); inp.lx = X; inp.ly = -Y; if (inp.drive && !open) { inp.gas = pull('RT'); inp.brake = pull('LT'); } inp.mx = RX * 3.3 * dt * inp.sens; inp.my = RY * 2.3 * dt * inp.sens;
     for (const n of cur.on) hold('p' + n, open ? MENU.pad[n] : n === binds.mod ? null : m && padMap['+' + n] || padMap[n]);
     if (open) { if (Y < -.4) h.up = true; if (Y > .4) h.down = true; if (X < -.4) h.left = true; if (X > .4) h.right = true; }
   }
   taps.clear(); dx = dy = 0; let click = false;
   for (const [id, act] of latch) if (!down.has(id)) latch.delete(id); else if (act === 'sprint' && id[0] === 'p') click = true; else if (act) h[act] = true;
-  if (click && !run0) run = !run; run0 = click; if (Math.hypot(inp.lx, inp.ly) < .25) run = 0; if (run) h.sprint = true; // on a controller, one click keeps you sprinting until the stick is let go
+  if (inp.drive) { run = 0; h.sprint ||= click; } else if (click && !run0) run = !run; run0 = click; if (Math.hypot(inp.lx, inp.ly) < .25) run = 0; if (run) h.sprint = true; // on a controller, one click keeps you sprinting until the stick is let go
   if (inp.invert) inp.my *= -1; finish(h, dt);
 }
 function finish(h, dt) { for (const a of ACTIONS) { inp.p[a] = h[a] && !prev[a]; inp.r[a] = !h[a] && prev[a]; inp.heldT[a] = h[a] ? (inp.heldT[a] || 0) + dt : inp.r[a] ? inp.heldT[a] : 0; } inp.h = h; prev = h; }

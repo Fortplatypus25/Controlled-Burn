@@ -71,7 +71,18 @@ export class Stance {
     const w = this.cold ? 1 : 1 - exp(-4.2 * dt); q[0].slerp(qa, w); q[1].slerp(qb, w); q[2].slerp(qc, w); P.q[u].copy(q[0]); P.q[l].copy(q[1]); P.q[h].copy(q[2]); this.fist[i] += (f - this.fist[i]) * w;
   }
 }
-const qd = new Q(), D4 = (a, b) => qd.setFromUnitVectors(a, b);
+const qd = new Q(), D4 = (a, b) => qd.setFromUnitVectors(a, b), J1 = new V3();
+/** puts hand i (0 left, 1 right) to a place. All in the space of the body's root: t the wrist, e where the elbow goes, h where the fingers point, z the thumb's side */
+export function grasp(g, P, i, t, e, h, z) {
+  const [, u, l, hd, s] = ARM[i]; J1.copy(t); joint(g, P, u, W); U.copy(J1).sub(W); const a = g.ua, b = g.fa, len = min(U.length(), (a + b) * .998); U.normalize(); const ca = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1), sa = sqrt(1 - ca * ca); K.copy(e); K.addScaledVector(U, -K.dot(U)).normalize(); F.copy(U).multiplyScalar(ca).addScaledVector(K, sa); W.addScaledVector(F, a); U.copy(J1).sub(W).normalize(); T.crossVectors(F, U).normalize(); armQ(P.q[u], F, T, s); armQ(qb, U, T, s);
+  K.copy(h).normalize(); T.crossVectors(K, z); T.addScaledVector(K, -T.dot(K)).normalize(); armQ(P.q[hd], K, T, s); T.set(0, 0, 1).applyQuaternion(P.q[hd]).applyQuaternion(D4(K, U)); K.set(0, 0, 1).applyQuaternion(qb); const an = atan2(B.crossVectors(K, T).dot(U), K.dot(T)); P.q[l].copy(qb).premultiply(qd.setFromAxisAngle(U, (an + s * g.rho) * .5)); return P;
+}
+const J2 = new V3(), J3 = new V3(), J4 = new V3(), J5 = new V3();
+/** both hands at a steering wheel. helm: [x, y, z, tilt in degrees] in the car, seat: the hips in the car, turn: how far the wheel is turned to the left */
+export function holdWheel(g, P, helm, seat, turn, R = .195, only = 3) {
+  const t = helm[3] * PI / 180, st = sin(t), ct = cos(t); for (let i = 0; i < 2; i++) { if (!(only & 1 << i)) continue; const a = (i ? PI - .30 : .30) - clamp(turn, -1.15, 1.15), c = cos(a), s = sin(a); // a: place on the rim, seen from the front of the car
+    J5.set(c, s * ct, s * st); J4.set(0, -st, ct); J3.set(-s, c * ct, c * st).multiplyScalar(i ? -1 : 1); J2.set(helm[0], helm[1], helm[2]).addScaledVector(J5, R + .022).addScaledVector(J4, -.070).addScaledVector(J3, -.012); J2.x -= seat[0]; J2.y -= seat[1]; J2.z -= seat[2]; J2.add(g.hip); grasp(g, P, i, J2, J1.set(i ? -.55 : .55, -.95, -.15), J4.addScaledVector(J5, -.42).addScaledVector(J3, .12), J3); } return P;
+}
 /** collarbones: they sink when the arms hang and rise and come forward when the arms do */
 export function girdle(P, up = 0) { qi.copy(P.q[3]).invert(); for (const [c, u, , , s] of ARM) { D.set(s, 0, 0).applyQuaternion(P.q[u]).applyQuaternion(qi); const e = Math.asin(clamp(D.y, -1, 1)); P.q[c].copy(P.q[3]).multiply(qa.setFromAxisAngle(Z, s * ((e < 0 ? e * .075 : e * .30) + up))).multiply(qb.setFromAxisAngle(Y, -s * .20 * clamp(D.z, -.4, 1))); } return P; }
 

@@ -145,7 +145,7 @@ class Auto:
                 q=m.Q[m.T].mean(1);k=(q[:,0]>a)&(q[:,0]<c)&(q[:,1]>sp.get('floor',.3));m=m.pick(k)
                 if not len(m.T): continue
                 m.P=m.P-m.D*DEPTH;m.P[:,0]=np.maximum(m.P[:,0],0);m.flip();hi=m.Q[m.T].mean(1)[:,1]>yb
-                for u,mt in((hi,sp.get('head',('cloth','cream'))),(~hi,sp.get('panel',('vinyl','c')))):
+                for u,mt in((hi,sp.get('head',('canvas','cream'))),(~hi,sp.get('panel',('vinyl','c')))):
                     if u.any(): out.append((m.pick(u),*mt,part))
         # both sides
         swap={'doorL':'doorR','doorL2':'doorR2'}
