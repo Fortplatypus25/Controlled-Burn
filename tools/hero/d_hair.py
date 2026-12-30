@@ -23,7 +23,7 @@ def atlas():
     nz=np.sqrt(1-NX**2);f=lambda a:Image.fromarray((np.clip(a[::-1],0,1)*255).astype('u1')).resize((1024,1024),Image.LANCZOS);f(np.stack([NX*.5+.5,NX*0+.5,nz*.5+.5],-1)).save(W+'hair_n.png');f(np.stack([.35+.65*ZZ,RG,RG*0],-1)).save(W+'hair_orm.png')
     im=np.concatenate([np.clip(col,0,1)**(1/2.2),A[...,None]],-1)[::-1];Image.fromarray((im*255).astype('u1'),'RGBA').resize((1024,1024),Image.LANCZOS).save(W+'hair.png')
 atlas()
-bpy.ops.wm.open_mainfile(filepath=W+'c2.blend');O=bpy.data.objects;H=O['Wolf3D_Head'];bm=bmesh.new();bm.from_mesh(H.data);bm.normal_update();T=BVHTree.FromBMesh(bm)
+bpy.ops.wm.open_mainfile(filepath=W+'c2.blend');O=bpy.data.objects;H=O['HeadMesh'];bm=bmesh.new();bm.from_mesh(H.data);bm.normal_update();T=BVHTree.FromBMesh(bm)
 C=Vector((0,-.022,1.735))
 ha=[0,.35,.65,.95,1.2,1.42,1.6,1.85,2.1,2.5,3.15];hz=[1.789,1.790,1.787,1.776,1.752,1.733,1.764,1.748,1.698,1.666,1.652]
 az=lambda p:abs(math.atan2(p.x,-(p.y-C.y)));line=lambda p:p.z-float(np.interp(az(p),ha,hz))
@@ -103,6 +103,6 @@ print('hair',len(V),len(F));bpy.ops.wm.save_as_mainfile(filepath=W+'d.blend')
 im=bpy.data.images.load(W+'hair.png');m=bpy.data.materials.new('Hair');m.use_nodes=True;n=m.node_tree.nodes;t=n.new('ShaderNodeTexImage');t.image=im;b=n['Principled BSDF'];k=m.node_tree.links;vc=n.new('ShaderNodeVertexColor');vc.layer_name='Color';mx=n.new('ShaderNodeVectorMath');mx.operation='MULTIPLY';k.new(t.outputs[0],mx.inputs[0]);k.new(vc.outputs[0],mx.inputs[1]);k.new(mx.outputs[0],b.inputs['Base Color']);k.new(t.outputs[1],b.inputs['Alpha']);b.inputs['Roughness'].default_value=.45
 h.data.materials.append(m);mc=bpy.data.materials.new('Cap');mc.use_nodes=True;mc.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(.05,.026,.013,1);O['HairCap'].data.materials.append(mc)
 for o in O:
-    if o.type=='MESH':o.hide_render=not(o.name.startswith('Hair') or o.name in('Wolf3D_Head','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt'))
+    if o.type=='MESH':o.hide_render=not(o.name.startswith('Hair') or o.name in('HeadMesh','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt'))
 S=W;light(1.3)
 shot(S+'a0.png',(0,-.95,1.72),(0,0,1.71),(560,680),62,24);shot(S+'a1.png',(.62,-.72,1.76),(0,0,1.71),(560,680),62,24);shot(S+'a2.png',(.95,.1,1.74),(0,0,1.71),(560,680),62,24);shot(S+'a3.png',(-.4,.75,2.0),(0,0,1.72),(560,680),62,24)

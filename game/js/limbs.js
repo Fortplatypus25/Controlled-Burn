@@ -97,8 +97,11 @@ export function stride(P, k, ka = 1 + (k - 1) * .6) { if (abs(k - 1) < .01) retu
 
 // ---------- feet on the ground ----------
 /** does a foot carry weight at this moment of the stride? c: [landing, toe-off] as in the recordings */
-const bears = (c, p) => { p -= Math.floor(p); return p >= c[0] && p < c[1] || p + 1 >= c[0] && p + 1 < c[1]; };
-export const weight = (clip, ph, out) => { out[0] = bears(clip.c[0], ph) ? 1 : 0; out[1] = bears(clip.c[1], ph) ? 1 : 0; return out; };
+const bears = (c, p, k) => { const m = (c[0] + c[1]) / 2, h = (c[1] - c[0]) / 2 * k; p -= Math.floor(p - m + .5); return abs(p - m) < h; };
+/** k < 1: the faster somebody runs, the shorter a foot touches the ground */
+export const weight = (clip, ph, out, k = 1) => { out[0] = bears(clip.c[0], ph, k) ? 1 : 0; out[1] = bears(clip.c[1], ph, k) ? 1 : 0; return out; };
+/** leans the whole body over the feet: q turns the pose about the point on the ground below it */
+export const tilt = (g, P, q) => { for (const x of P.q) x.premultiply(q); W.copy(P.o).multiplyScalar(g.hip.y).add(g.hip).applyQuaternion(q).sub(g.hip); P.o.copy(W).divideScalar(g.hip.y); return P; };
 const ankle = (g, P, i, o) => { const [u, l, f] = LEG[i]; o.copy(g.off[u]).applyQuaternion(P.q[0]); o.add(D.copy(g.off[l]).applyQuaternion(P.q[u])).add(D.copy(g.off[f]).applyQuaternion(P.q[l])); return o.addScaledVector(P.o, g.hip.y).add(g.hip); };
 /** keeps the foot that carries weight where it stands, gives every foot the height of its own ground, bends the toes when the heel rises */
 export class Feet {

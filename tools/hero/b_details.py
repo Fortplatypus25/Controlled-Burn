@@ -112,7 +112,9 @@ up=lambda i,p,t,N:(lambda b:b if b.z>0 else -b)(N.cross(t))
 def facing(w,th=.0032):return lambda s:[(.030,-.004),(.012,-.0045),(0,-.0035),(-.0028,-.0005),(-.0015,.0030),(.004,th+.0012),(w*.5,th+.0008),(w-.003,th+.0008),(w-.0008,th*.6),(w,.0002)]
 fL=resample(frontL,.010);fR=resample(frontR,.010)
 sweep('J_FrontL',fL,JT,facing(.030),'Leather',inward);sweep('J_FrontR',fR,JT,facing(.030),'Leather',inward)
-hm=resample(hem,.010);hm=[p for p in hm if abs(p.x)>.0 ];sweep('J_Hem',hm,JT,facing(.038,.0042),'Leather',up)
+hm=resample(hem,.010)
+for _ in range(10):hm=[hm[0]]+[hm[i-1]*.25+hm[i]*.5+hm[i+1]*.25 for i in range(1,len(hm)-1)]+[hm[-1]] # the band irons out small kinks of the edge
+sweep('J_Hem',hm,JT,facing(.038,.0042),'Leather',up)
 for l,s in((Ls[1],0),(Ls[2],1)):
     x=1 if l[0].x>0 else -1;d=(J['LeftForeArm' if x>0 else 'RightForeArm']-J['LeftHand' if x>0 else 'RightHand']).normalized();c=relax(resample(l,.009,True),6,True)
     sweep('J_Cuff'+('L' if x>0 else 'R'),c,JT,facing(.040,.004),'Leather',lambda i,p,t,N:(lambda b:b if b.dot(d)>0 else -b)(N.cross(t)),True)
@@ -201,7 +203,7 @@ V,F=join(hard);make('P_Snaps',V,F,[(v.x/D,v.z/D) for v in V],mat='Metal')
 def boots():
     from skimage.measure import marching_cubes
     from scipy import ndimage as nd
-    shoes=[o for o in O if o.name.startswith('Wolf3D_Outfit_Footwear')];main=sorted(shoes,key=lambda o:-len(o.data.vertices))[:2];h=.004
+    shoes=[o for o in O if o.name.startswith('Base_Shoe')];main=sorted(shoes,key=lambda o:-len(o.data.vertices))[:2];h=.004
     NS=84
     for so in main:
         h=.004
@@ -216,7 +218,7 @@ def boots():
         gx,gy,gz=g[...,0],g[...,1],g[...,2]
         zz=[.03,.08,.126,.18,.24,.30];ax=np.interp(gz,zz,[J[s+'Foot'].x-x*.004]*3+[leg(s,z).x for z in(.18,.24,.30)]);ay=np.interp(gz,zz,[.052,.050,.040,.028,.022,.018]);rx=np.interp(gz,zz,[.040,.044,.044,.050,.057,.062]);ry=np.interp(gz,zz,[.055,.062,.058,.058,.064,.068])
         occ|=(((gx-ax)/rx)**2+((gy-ay)/ry)**2<1)&(gz>.03)&(gz<.300)
-        for (yy,rxx,ryy,rzz) in((-.150,.050,.055,.050),(-.095,.052,.06,.058)):occ|=(((gx-(J[s+'ToeBase'].x+x*.004))/rxx)**2+((gy-yy)/ryy)**2+((gz-.022)/rzz)**2<1)&(gz>-.0)
+        for (yy,rxx,ryy,rzz) in((-.130,.048,.054,.050),(-.085,.051,.06,.058)):occ|=(((gx-(J[s+'ToeBase'].x+x*.004))/rxx)**2+((gy-yy)/ryy)**2+((gz-.022)/rzz)**2<1)&(gz>-.0)
         ball=np.linalg.norm(np.stack(np.meshgrid(*[np.arange(-5,6)]*3,indexing='ij'),-1),axis=-1)<=5.2;occ=nd.binary_closing(np.pad(occ,7),ball)
         for a in(0,1,2):occ|=np.moveaxis(np.stack([nd.binary_fill_holes(q) for q in np.moveaxis(occ,a,0)]),0,a)
         f=nd.gaussian_filter(occ.astype('f4'),1.7);V,F,_,_=marching_cubes(f,.5);V=(V-7)*h+lo;m=bpy.data.meshes.new('b');m.from_pydata(V.tolist(),[],F[:,::-1].tolist());o=O.new('B_Boot'+s,m);bpy.context.scene.collection.objects.link(o)
@@ -268,7 +270,7 @@ C={'Leather':((.018,.016,.016),.38,0),'Metal':((.55,.52,.48),.3,1),'Ripstop':((.
 for o in O:
     if o.type!='MESH':continue
     for p in o.data.polygons:p.use_smooth=p.use_smooth
-    o.hide_render=o.name in('Wolf3D_Headwear','Wolf3D_Beard','JacketLo','PantsLo') or o.name.endswith('C') and ('Arm' in o.name or 'Leg' in o.name)
+    o.hide_render=o.name in('Base_Body','JacketLo','PantsLo') or o.name.endswith('C') and ('Arm' in o.name or 'Leg' in o.name)
     for m in o.data.materials:
         if m and m.name in C:mt(o,*C[m.name])
 def solo(o,n):o.data.materials.clear();o.data.materials.append(bpy.data.materials[n])

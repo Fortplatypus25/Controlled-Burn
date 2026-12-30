@@ -6,23 +6,19 @@ from mathutils import Vector,Matrix
 from mathutils.bvhtree import BVHTree
 W=WORK;import os
 WHAT=sys.argv[1]
-reset();imp(MODELS+'readyplayer.me.glb');bpy.data.objects.remove(bpy.data.objects['Icosphere'],do_unlink=True)
+bpy.ops.wm.open_mainfile(filepath=W+'base.blend')
 arm=bpy.data.objects['Armature'];J={b.name:arm.matrix_world@b.head_local for b in arm.data.bones}
 def act(o):bpy.ops.object.select_all(action='DESELECT');o.hide_set(False);o.select_set(True);bpy.context.view_layer.objects.active=o
-def split(n):
-    o=bpy.data.objects[n];act(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.remove_doubles(threshold=1e-5);bpy.ops.mesh.separate(type='LOOSE');bpy.ops.object.mode_set(mode='OBJECT');r=list(bpy.context.selected_objects);r.sort(key=lambda x:-len(x.data.vertices))
-    for x in r:x.modifiers.clear() ;x.data.normals_split_custom_set([(0,0,0)]*len(x.data.loops))
-    return r
-top=split('Wolf3D_Outfit_Top');bot=split('Wolf3D_Outfit_Bottom');foot=split('Wolf3D_Outfit_Footwear');body=split('Wolf3D_Body')
-jk=top[0];jk.name='Jacket';pt=bot[0];pt.name='Pants';belt=bot[1];belt.name='Belt';bk=[bot[2],bot[9]];loops=bot[3:9]
+jk=bpy.data.objects['Base_Jacket'];jk.name='Jacket';pt=bpy.data.objects['Base_Trousers'];pt.name='Pants';inner=bpy.data.objects['Base_Shirt']
+act(pt);mm=pt.modifiers.new('d','DECIMATE');mm.ratio=9000/len(pt.data.polygons);bpy.ops.object.modifier_apply(modifier='d') # the remesher likes it even and light
 smooth=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def bvh(os):
     bm=bmesh.new()
     for o in os:bm.from_mesh(o.data)
     t=BVHTree.FromBMesh(bm);bm.free();return t
-head=bpy.data.objects['Wolf3D_Head']
+head=bpy.data.objects['Base_Head']
 # ---- shirt: rings cast out from the spine onto the suit's inner form, closing to a crew neck
-T=bvh([jk,top[1],top[3],pt]);H=bvh([head]);NA=72;rows=[]
+T=bvh([inner,pt]);H=bvh([head]);NA=72;rows=[]
 def cast(t,o,d,mx):
     h=t.ray_cast(Vector(o),Vector(d),mx);return h[3] if h[0] else None
 zs=np.linspace(1.035,1.455,26);R=np.zeros((len(zs),NA));C=[]
@@ -99,7 +95,7 @@ def jacket():
     from scipy import ndimage as nd
     from scipy.spatial import cKDTree
     h=.005;lo=np.array([-.56,-.24,.90]);n=(np.array([.56,.24,1.62])-lo)/h;n=n.astype(int)+1;g=np.stack(np.meshgrid(*[lo[i]+h*np.arange(n[i]) for i in range(3)],indexing='ij'),-1).reshape(-1,3)
-    ref=jk.copy();ref.data=jk.data.copy();bpy.context.scene.collection.objects.link(ref);sub(ref,3);jp=co(ref);bpy.data.objects.remove(ref,do_unlink=True);jp=jp[jp[:,2]>.93]
+    jp=co(jk);jp=jp[jp[:,2]>.93]
     d=cKDTree(jp).query(g,distance_upper_bound=.02)[0];occ=d<.006
     # torso loft interior
     ang=np.arctan2(g[:,0],-(g[:,1]-np.interp(g[:,2],zs,[c[1] for c in C])))%(2*np.pi);rr=np.hypot(g[:,0],g[:,1]-np.interp(g[:,2],zs,[c[1] for c in C]))
@@ -151,7 +147,6 @@ def quads(o,n,src=None):
     print(o.name,bpy.ops.object.quadriflow_remesh(mode='FACES',target_faces=n,use_preserve_boundary=True,use_preserve_sharp=False,use_mesh_symmetry=False,smooth_normals=False,seed=1),len(o.data.vertices),len(o.data.polygons))
     o.vertex_groups.clear();m=o.modifiers.new('dt','DATA_TRANSFER');m.object=src;m.use_vert_data=True;m.data_types_verts={'VGROUP_WEIGHTS'};m.vert_mapping='POLYINTERP_NEAREST';m.layers_vgroup_select_src='ALL';m.layers_vgroup_select_dst='NAME';act(o);bpy.ops.object.datalayout_transfer(modifier='dt');bpy.ops.object.modifier_apply(modifier='dt');bpy.data.objects.remove(src,do_unlink=True)
     act(o);sm=o.modifiers.new('sm','CORRECTIVE_SMOOTH') if 0 else None
-sub(pt,1)
 old=jk.copy();old.data=jk.data.copy();bpy.context.scene.collection.objects.link(old)
 if WHAT=='jk':
     jk.data=jacket();[jk.vertex_groups.new(name=g.name) for g in old.vertex_groups if g.name not in jk.vertex_groups];act(jk);mm=jk.modifiers.new('d','DECIMATE');mm.ratio=.3;bpy.ops.object.modifier_apply(modifier='d');quads(jk,4400,old)
@@ -195,8 +190,13 @@ if WHAT=='pt':
     a+=rng.normal(0,.0006,a.shape)
     drape(pt,a,pin,30,-.05,.4,tension=25)
 else:
-    # jacket
-    b=co(jk);wa=gw(jk,['LeftForeArm','RightForeArm','LeftHand','RightHand']);st=b.copy()
+    # jacket, put on over the trousers as they hang (stage 'pt' has to be done first)
+    with bpy.data.libraries.load(W+'a_pt.blend') as (s_,d_):d_.objects=['Pants']
+    pt.data=d_.objects[0].data;TT=bvh([pt]);b=co(jk)
+    for i in np.nonzero((b[:,2]<1.12)&(np.abs(b[:,0])<.30))[0]:
+        h=TT.find_nearest(Vector(b[i]))
+        if h[0] and h[3]<.06 and (Vector(b[i])-h[0]).dot(h[1])<.009:b[i]=h[0]+h[1]*.009
+    setco(jk,b);wa=gw(jk,['LeftForeArm','RightForeArm','LeftHand','RightHand']);st=b.copy()
     for x,s in((1,'Left'),(-1,'Right')):
         d=np.array(J[s+'Hand']-J[s+'ForeArm']);L=np.linalg.norm(d);d/=L;t=((b-np.array(J[s+'ForeArm']))@d)/L;m=np.sign(b[:,0])==x
         st[m]-=(d[None]*(.006*smooth(0,.9,t)*(wa>.3))[:,None])[m]
@@ -209,14 +209,48 @@ else:
     drape(jk,st,pin,30,-.018,2.2,mass=.6,tension=40)
     collide(sh,False);collide(pt,False)
     for o in col:o.modifiers.clear()
-setco(lo,co(jk if WHAT=='jk' else pt)[:len(lo.data.vertices)]);lo.hide_render=True
-for o in top[1:]:bpy.data.objects.remove(o,do_unlink=True)
+if WHAT=='jk':
+    # the shirt is tucked in: cut along the waistband, everything below lies inside
+    bm=bmesh.new();bm.from_mesh(sh.data)
+    for z_ in(1.0785,1.0745):bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=(0,-.01,z_),plane_no=Vector((0,-.16,1)).normalized())
+    bm.to_mesh(sh.data);bm.free();q=co(sh)
+    for i in np.nonzero(q[:,2]-.16*(q[:,1]+.01)<1.0786)[0]:
+        h=TT.find_nearest(Vector(q[i]))
+        if h[0] and h[3]<.05 and (Vector(q[i])-h[0]).dot(h[1])>-.0035:p_=h[0]-h[1]*.0035;q[i,0],q[i,1]=p_.x,p_.y
+    setco(sh,q)
+    # the hem is two layers of stiff leather: it takes no sharp creases
+    q=co(jk);E_=np.empty(len(jk.data.edges)*2,'i4');jk.data.edges.foreach_get('vertices',E_);E_=E_.reshape(-1,2);ba=boundary(jk);bd=ba&(q[:,2]<1.12)&(np.abs(q[:,0])<.30);cu=ba&(np.abs(q[:,0])>.38);st_=np.where(bd|cu,0,99)
+    for _ in range(7):np.minimum.at(st_,E_[:,0],st_[E_[:,1]]+1);np.minimum.at(st_,E_[:,1],st_[E_[:,0]]+1)
+    hw=np.clip(1-st_/7,0,1)*(st_<99)*((q[:,2]<1.10)|(np.abs(q[:,0])>.36));bn=np.zeros(len(q),bool);bm=bmesh.new();bm.from_mesh(jk.data);be={tuple(sorted(v.index for v in e.verts)) for e in bm.edges if e.is_boundary};bm.free();isb=np.array([tuple(sorted(e)) in be for e in E_.tolist()])
+    front=ba&~bd; # front edges and the ends of the sleeves stay
+    side=E_[isb&bd[E_[:,0]]&bd[E_[:,1]]];al=E_[~isb]
+    for _ in range(26):
+        t=np.zeros_like(q);n=np.zeros(len(q))
+        for a_,b_ in((0,1),(1,0)):
+            m=~bd[al[:,a_]];np.add.at(t,al[m,a_],q[al[m,b_]]);np.add.at(n,al[m,a_],1);np.add.at(t,side[:,a_],q[side[:,b_]]);np.add.at(n,side[:,a_],1)
+        k=(n>1)&~front;q[k]+=((t[k]/n[k][:,None]-q[k])*(hw[k]*.6)[:,None])
+    setco(jk,q)
+    # room for belt and loops: where they would show through, the jacket gives way softly
+    wear=bvh([pt,sh]+[o for o in bpy.data.objects if o.name=='Belt' or o.name.startswith('Loop_')]);q=co(jk);n_=np.empty(len(q)*3);jk.data.vertices.foreach_get('normal',n_);n_=n_.reshape(-1,3);need=np.zeros(len(q))
+    for i in np.nonzero((q[:,2]<1.16)&(q[:,2]>.90)&(np.abs(q[:,0])<.26))[0]:
+        v,n=Vector(q[i]),Vector(n_[i]);h=wear.ray_cast(v-n*.002,n,.03);need[i]=h[3]+.0025 if h[0] else max(0,.0045-(lambda g:g[3] if g[0] else 1)(wear.ray_cast(v,-n,.0045)))
+    E_=np.empty(len(jk.data.edges)*2,'i4');jk.data.edges.foreach_get('vertices',E_);E_=E_.reshape(-1,2);dg_=np.maximum(np.bincount(E_.ravel(),minlength=len(q)),1);w=need.copy()
+    for _ in range(3):t=w.copy();np.maximum.at(t,E_[:,0],w[E_[:,1]]*.88);np.maximum.at(t,E_[:,1],w[E_[:,0]]*.88);w=t
+    for _ in range(8):t=np.bincount(E_[:,0],w[E_[:,1]],len(q))+np.bincount(E_[:,1],w[E_[:,0]],len(q));w=np.maximum(need,w*.5+t/dg_*.5)
+    print('gives way',(need>0).sum(),need.max().round(4));setco(jk,q+n_*w[:,None])
+setco(lo,co(jk if WHAT=='jk' else pt)[:len(lo.data.vertices)])
+if WHAT=='pt': # a clean waistband, a finger's breadth above the belt
+    for o in(pt,lo):
+        bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=(0,-.01,1.0735),plane_no=Vector((0,-.16,1)).normalized(),clear_outer=True);bmesh.ops.remove_doubles(bm,verts=[v for v in bm.verts if v.is_boundary or any(e.is_boundary for e in v.link_edges)],dist=.0022);bm.to_mesh(o.data);bm.free()
+        q=co(o);n_=np.empty(len(q)*3);o.data.vertices.foreach_get('normal',n_);setco(o,q-n_.reshape(-1,3)*(.0032*smooth(1.018,1.031,q[:,2]-.16*(q[:,1]+.01)))[:,None]) # the belt presses it in
+lo.hide_render=True
+bpy.data.objects.remove(inner,do_unlink=True)
 bpy.ops.wm.save_as_mainfile(filepath=W+f'a_{WHAT}.blend')
 S=W
 for o in bpy.data.objects:
     if o.type=='MESH':
         for p in o.data.polygons:p.use_smooth=True
-        o.hide_render=o in col or o is lo or o.name in('Wolf3D_Headwear','Wolf3D_Beard')
+        o.hide_render=o in col or o is lo or o.name=='Base_Body'
 def mt(o,c,r=.5):
     m=bpy.data.materials.new('c');m.use_nodes=True;n=m.node_tree.nodes['Principled BSDF'];n.inputs['Base Color'].default_value=(*c,1);n.inputs['Roughness'].default_value=r;o.data.materials.clear();o.data.materials.append(m)
 mt(jk,(.12,.11,.11),.35);mt(sh,(.05,.05,.05),.9);mt(pt,(.12,.12,.12),.7)

@@ -20,7 +20,7 @@ def atlas(): # 8 locks, sparse to dense; colour is a grey variation, the game ti
     Image.fromarray((np.stack([ID,dep,NX*.5+.5,A],-1)[::-1]*255+.5).astype('u1'),'RGBA').save(TEX+'strands.png')
     Image.open(TEX+'strands.png').save(GAME+'hero/strands.webp',quality=88,alpha_quality=95,exact=True,method=5)
 atlas()
-bpy.ops.wm.open_mainfile(filepath=W+'c2.blend');O=bpy.data.objects;bm=bmesh.new();bm.from_mesh(O['Wolf3D_Head'].data);bm.normal_update();T=BVHTree.FromBMesh(bm);C=Vector((0,-.012,1.735))
+bpy.ops.wm.open_mainfile(filepath=W+'c2.blend');O=bpy.data.objects;bm=bmesh.new();bm.from_mesh(O['HeadMesh'].data);bm.normal_update();T=BVHTree.FromBMesh(bm);C=Vector((0,-.012,1.735))
 ha=[0,.35,.65,.90,1.06,1.15,1.30,1.38,1.6,1.80,1.95,2.1,2.5,3.15];hz=[1.789,1.790,1.789,1.778,1.754,1.722,1.714,1.734,1.738,1.731,1.710,1.691,1.664,1.650]
 az=lambda p:abs(math.atan2(p.x,-(p.y+.022)));line=lambda p:p.z-float(np.interp(az(p),ha,hz))
 NP=12;SEG=25 # simulated points on a guide; points used to shape a strand
@@ -127,9 +127,9 @@ if 'shot' not in sys.argv:print('bytes',os.path.getsize(GAME+'hair.bin'));sys.ex
 print('bytes',os.path.getsize(GAME+'hair.bin'))
 m=bpy.data.meshes.new('Hair');m.from_pydata([tuple(v) for v in VP],[],[tuple(IX[i:i+3]) for i in range(0,len(IX),3)]);h=O.new('Hair',m);bpy.context.scene.collection.objects.link(h);l=m.uv_layers.new(name='UVMap');vi=np.array([x.vertex_index for x in m.loops]);l.data.foreach_set('uv',U[vi].ravel());m.normals_split_custom_set_from_vertices([tuple(n) for n in VN])
 im=bpy.data.images.load(TEX+'strands.png');im.colorspace_settings.name='Non-Color';M=bpy.data.materials.new('H');M.use_nodes=True;n=M.node_tree.nodes;K=M.node_tree.links;t=n.new('ShaderNodeTexImage');t.image=im;b=n['Principled BSDF'];hb=n.new('ShaderNodeBsdfHairPrincipled');hb.inputs['Color'].default_value=(.09,.045,.022,1);tr=n.new('ShaderNodeBsdfTransparent');mx=n.new('ShaderNodeMixShader');K.new(t.outputs[1],mx.inputs[0]);K.new(tr.outputs[0],mx.inputs[1]);b.inputs['Base Color'].default_value=(.085,.045,.024,1);b.inputs['Roughness'].default_value=.4;K.new(b.outputs[0],mx.inputs[2]);K.new(mx.outputs[0],n['Material Output'].inputs[0]);m.materials.append(M)
-hm=O['Wolf3D_Head'];sk=bpy.data.materials.new('sk');sk.use_nodes=True;tt=sk.node_tree.nodes.new('ShaderNodeTexImage');Image.open(TEX+'head_c.webp').convert('RGB').save(W+'hc.png');tt.image=bpy.data.images.load(W+'hc.png');sk.node_tree.links.new(tt.outputs[0],sk.node_tree.nodes['Principled BSDF'].inputs['Base Color']);hm.data.materials.clear();hm.data.materials.append(sk)
+hm=O['HeadMesh'];sk=bpy.data.materials.new('sk');sk.use_nodes=True;tt=sk.node_tree.nodes.new('ShaderNodeTexImage');Image.open(TEX+'head_c.webp').convert('RGB').save(W+'hc.png');tt.image=bpy.data.images.load(W+'hc.png');sk.node_tree.links.new(tt.outputs[0],sk.node_tree.nodes['Principled BSDF'].inputs['Base Color']);hm.data.materials.clear();hm.data.materials.append(sk)
 for o in O:
-    if o.type=='MESH':o.hide_render=o.name not in('Hair','Wolf3D_Head','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt')
+    if o.type=='MESH':o.hide_render=o.name not in('Hair','HeadMesh','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt')
 S=W;light(1.1)
 sc=bpy.context.scene;sc.cycles.transparent_max_bounces=24
 shot(S+'a0.png',(0,-.95,1.72),(0,0,1.72),(560,600),62,12);shot(S+'a1.png',(.62,-.72,1.76),(0,0,1.72),(560,600),62,12);shot(S+'a2.png',(.95,.1,1.74),(0,0,1.72),(560,600),62,12);shot(S+'a3.png',(-.4,.75,1.95),(0,0,1.72),(560,600),62,12)

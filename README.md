@@ -67,7 +67,3 @@ Only needed if you want to change a texture, a sound or the hero. Every tool giv
 | `python3 tools/soldier.py` | The Wardens' model |
 | `tools/hero/build.sh` | The hero: clothes, head, hair and textures (uses Blender as a Python module) |
 | `tools/audio/build.sh` | All sounds and the score (downloads about 430 MB of orchestra recordings the first time) |
-
-## Not in this repository
-
-Ten files are left out because they come from sample characters that were not cleared for passing on as files: the hero's body (`game/assets/hero.glb` and the three `game/assets/hero/hands_*.webp` pictures), the Wardens' model (`game/assets/soldier.glb`), the animations (`game/assets/clips.json`) and the originals behind them in `sources/models/`. **Without them the game in this folder does not start.** The next version replaces them with characters and movements that are free to share. [CREDITS.md](CREDITS.md) lists what came from where.

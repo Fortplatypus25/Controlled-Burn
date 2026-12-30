@@ -4,13 +4,7 @@ What Controlled Burn is made from, and what may be passed on. The code, the musi
 
 ## Left out of this repository
 
-These files are part of the game but were not cleared for passing on, so they are not in here. The next version replaces them.
-
-| File | What it is | Why |
-| --- | --- | --- |
-| `sources/models/Soldier.glb`, `game/assets/soldier.glb` | The Wardens' body | Mixamo character from the three.js examples. Adobe allows Mixamo characters inside a game, but not passing on the model files themselves |
-| `sources/models/Xbot.glb`, `game/assets/clips.json` | Idle, walk and run animations | Mixamo, from the three.js examples, same terms |
-| `sources/models/readyplayer.me.glb`, `sources/models/body_normal.png`, `game/assets/hero.glb`, `game/assets/hero/hands_*.webp` | The hero's skeleton, hands and the outfit his clothes were cut from | Ready Player Me sample avatar from the three.js examples, no licence stated for reuse |
+The first version used three sample characters that were not cleared for passing on (Mixamo figures and a Ready Player Me avatar from the three.js examples). They are no longer part of the game and their files are not in here: the hero, the townspeople, their hands, clothes and movements have been rebuilt from public domain material.
 
 ## Programs
 
@@ -24,7 +18,11 @@ These files are part of the game but were not cleared for passing on, so they ar
 ## Pictures (all public domain, CC0)
 
 - [Poly Haven](https://polyhaven.com): [asphalt_02](https://polyhaven.com/a/asphalt_02), [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006), [brick_wall_006](https://polyhaven.com/a/brick_wall_006), [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks), [leather_red_02](https://polyhaven.com/a/leather_red_02), [cotton_jersey](https://polyhaven.com/a/cotton_jersey)
-- [MakeHuman](https://github.com/makehumancommunity/makehuman): head shape, eyes, skin, eyebrows and eyelashes, released as CC0 by Data Collection AB, Joel Palmius and Jonas Hauquier. The skin, eye, brow and lash files come from the npm package `ara3d-data`, which repackages them. The licence texts are in `sources/makehuman/`
+- [MakeHuman](https://github.com/makehumancommunity/makehuman): body and head shapes of the hero and the townspeople, hands, eyes, skin, eyebrows and eyelashes, released as CC0 by Data Collection AB, Joel Palmius and Jonas Hauquier. The skin, eye, brow and lash files come from the npm package `ara3d-data`, which repackages them. The licence texts are in `sources/makehuman/`
+
+## Movements
+
+The townspeople's and the hero's walks, runs, gestures and work come from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), which may be used in projects of any kind and included in products that are sold, but not resold as data, even converted. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The BVH conversion is by Bruce Hahne (cgspeed). How people stand, shift their weight, hold their hands and plant their feet is worked out by the game itself.
 
 ## Sound (all public domain, CC0)
 

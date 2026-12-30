@@ -9,7 +9,7 @@ def act(o,*r):
     bpy.ops.object.select_all(action='DESELECT')
     for x in r+(o,):x.hide_set(False);x.hide_render=False;x.select_set(True)
     bpy.context.view_layer.objects.active=o
-CFG={'jacket':('JacketLo','Jacket',2048),'pants':('PantsLo','Pants',2048),'boots':('Boots',None,1024),'hands':('Wolf3D_Body',None,1024),'head':('Wolf3D_Head',None,1024)}
+CFG={'jacket':('JacketLo','Jacket',2048),'pants':('PantsLo','Pants',2048),'boots':('Boots',None,1024),'head':('HeadMesh',None,1024)}
 def mat(im,pos=False):
     m=bpy.data.materials.new('b');m.use_nodes=True;n=m.node_tree.nodes;t=n.new('ShaderNodeTexImage');t.image=im;n.active=t;t.select=True
     if pos:
@@ -20,7 +20,6 @@ if what in CFG:
     lo,hi,R=CFG[what];L=O[lo];H=O.get(hi) if hi else None
     if H:
         for p in H.data.polygons:p.use_smooth=True
-    if what=='hands':act(L,O['Wolf3D_Body.002']);bpy.ops.object.join()
     for x in('Jacket','Pants')+(('Brows','Lashes') if what=='head' else ()):O[x].hide_render=True # hair cards must not shade the skin they sit on
     if what=='pants':O['JacketLo'].hide_render=False
     for kind in sys.argv[2:] or('normal','pos','ao'):
@@ -35,7 +34,7 @@ if what in CFG:
 else:
     for x in('Jacket','Pants'):O[x].hide_render=True
     w=bpy.data.worlds.new('w');sc.world=w;w.light_settings.distance=.10;sc.cycles.samples=48;out={}
-    for o in [o for o in O if o.type=='MESH' and (o.name[:2] in('J_','P_','B_') or o.name in('Shirt','Belt') or o.name.startswith('Wolf3D_Outfit_Bottom') or o.name.startswith('Wolf3D_Body'))]:
+    for o in [o for o in O if o.type=='MESH' and (o.name[:2] in('J_','P_','B_') or o.name in('Shirt','Belt') or o.name.startswith(('Loop_','Buckle_')))]:
         a=o.data.color_attributes.get('Color') or o.data.color_attributes.new('Color','BYTE_COLOR','CORNER');o.data.color_attributes.active_color=a;o.data.attributes.render_color_index=0;act(o);bpy.ops.object.bake(type='AO',target='VERTEX_COLORS')
         c=np.empty(len(a.data)*4,'f4');a.data.foreach_get('color',c);out[o.name]=c.reshape(-1,4)[:,0]
     np.savez(W+'vao.npz',**out);print('verts',len(out))

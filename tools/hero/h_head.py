@@ -48,8 +48,8 @@ u=np.array([UV[j] for f in hf for j in FU[f]]);lo,hi=u.min(0),u.max(0);S0=float(
 for f in hf:NF.append(list(range(len(NU),len(NU)+len(F[f]))));NU+=[((UV[j]-lo)/S0+[.004,.006]).tolist() for j in FU[f]]
 for f in nf:
     p=A[F[f]];an=np.arctan2(p[:,0],-(p[:,1]-.02));m=math.atan2(p[:,0].mean(),-(p[:,1].mean()-.02));an=m+(an-m+math.pi)%(2*math.pi)-math.pi;NF.append(list(range(len(NU),len(NU)+len(F[f]))));NU+=[[.55+.43*float(np.clip((z-1.50)/.16,0,1)),.02+.96*(t/(2*math.pi)+.5)] for z,t in zip(p[:,2],an)]
-for n in('Wolf3D_Head','EyeLeft','EyeRight','Wolf3D_Teeth'):bpy.data.objects.remove(O[n],do_unlink=True)
-ids=sorted({i for f in fs for i in F[f]});mp={i:k for k,i in enumerate(ids)};h=mk('Wolf3D_Head',A[ids],[[mp[i] for i in F[f]] for f in fs],NU,NF);l=h.data.uv_layers.new(name='src');l.data.foreach_set('uv',np.array([UV[j] for f in fs for j in FU[f]],'f4').ravel());h.data.uv_layers.active_index=0;bpy.context.view_layer.objects.active=h
+bpy.data.objects.remove(O['Base_Head'],do_unlink=True)
+ids=sorted({i for f in fs for i in F[f]});mp={i:k for k,i in enumerate(ids)};h=mk('HeadMesh',A[ids],[[mp[i] for i in F[f]] for f in fs],NU,NF);l=h.data.uv_layers.new(name='src');l.data.foreach_set('uv',np.array([UV[j] for f in fs for j in FU[f]],'f4').ravel());h.data.uv_layers.active_index=0;bpy.context.view_layer.objects.active=h
 m=h.modifiers.new('s','SUBSURF');m.levels=1;m.uv_smooth='PRESERVE_BOUNDARIES';[o.select_set(False) for o in O];h.select_set(True);bpy.ops.object.modifier_apply(modifier='s')
 # eyes
 ov=[];ouv=[];of=[];ofu=[]
@@ -88,10 +88,10 @@ def img(o,f,al=False,rough=.5):
     m=bpy.data.materials.new(o.name);m.use_nodes=True;n=m.node_tree.nodes;t=n.new('ShaderNodeTexImage');t.image=bpy.data.images.load(f);b=n['Principled BSDF'];b.inputs['Roughness'].default_value=rough;m.node_tree.links.new(t.outputs[0],b.inputs['Base Color'])
     if al:m.node_tree.links.new(t.outputs[1],b.inputs['Alpha'])
     o.data.materials.clear();o.data.materials.append(m);return m
-mm=img(O['Wolf3D_Head'],W+'head_src.png');mm.node_tree.nodes['Principled BSDF'].inputs['Subsurface Weight'].default_value=.3;mm.node_tree.nodes['Principled BSDF'].inputs['Subsurface Scale'].default_value=.01
+mm=img(O['HeadMesh'],W+'head_src.png');mm.node_tree.nodes['Principled BSDF'].inputs['Subsurface Weight'].default_value=.3;mm.node_tree.nodes['Principled BSDF'].inputs['Subsurface Scale'].default_value=.01
 for n in('EyeLeft','EyeRight'):img(O[n],T_+'eyes_brown.png',True,.1)
 img(O['Lashes'],T_+'eyelashes_eyelashes01.png',True);img(O['Brows'],T_+'eyebrows_eyebrow012.png',True)
 for o in O:
-    if o.type=='MESH':o.hide_render=o.name not in('Wolf3D_Head','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt')
+    if o.type=='MESH':o.hide_render=o.name not in('HeadMesh','EyeLeft','EyeRight','Lashes','Brows','J_Collar','Shirt')
 S=W;light(1.0)
 shot(S+'a0.png',(0,-.95,1.70),(0,0,1.69),(640,760),62,20);shot(S+'a1.png',(.62,-.72,1.72),(0,0,1.69),(640,760),62,20);shot(S+'a2.png',(.95,-.03,1.70),(0,0,1.69),(640,760),62,16)

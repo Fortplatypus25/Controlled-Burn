@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { V3, clamp, lerp } from './core.js';
 import { phys, G } from './land.js';
+import { alignArm, geo, knuckle, middle, thumb } from './limbs.js';
 export const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
 const I = Object.fromEntries(B.map((b, i) => [b, i])), N = B.length, PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
-const Q = THREE.Quaternion, q0 = new Q(), q1 = new Q(), q2 = new Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4();
+const Q = THREE.Quaternion, q0 = new Q(), q1 = new Q(), q2 = new Q(), q3 = new Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4();
 export const mkPose = () => ({ o: new V3(), l: 0, g: 0, q: Array.from({ length: N }, () => new Q()) });
 export const copyPose = (a, b) => { a.o.copy(b.o); a.l = b.l; a.g = b.g || 0; for (let i = 0; i < N; i++) a.q[i].copy(b.q[i]); return a; };
 const UPPER = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
@@ -90,21 +91,31 @@ export function sampleClip(name, ph, out) {
   return out; }
 export function sampleAct(a, t, out, loop) { if (loop) t %= a.d; const k = a.k; let i = 0; while (i < k.length - 2 && t > k[i + 1][0]) i++; const [t0, p0] = k[i], [t1, p1] = k[i + 1] || k[i]; let u = clamp((t - t0) / Math.max(t1 - t0, 1e-4)); u = u * u * (3 - 2 * u); copyPose(out, p0); return blend(out, p1, u); }
 
+const fv = [new V3(), new V3(), new V3()], XX = new V3(1, 0, 0), YX = new V3(0, 1, 0), ZX = new V3(0, 0, 1);
 export class Rig {
   constructor(model, { flip = false, scale = 1 } = {}) {
     this.root = new THREE.Group(); this.inner = model; if (flip) { const g = new THREE.Group(); g.rotation.y = Math.PI; g.add(model); this.root.add(g); } else this.root.add(model); this.root.updateMatrixWorld(true);
     const get = n => { let r; model.traverse(o => { if (!r && (o.name === n || o.name === 'mixamorig' + n)) r = o; }); return r; };
     this.b = B.map(get); const wq = o => o.getWorldQuaternion(new Q()), wp = o => o.getWorldPosition(new V3()); this.R = this.b.map(wq); this.Al = this.b.map(() => new Q());
-    const al = (i, c, dir) => { const d = wp(c).sub(wp(this.b[i])).normalize(); this.Al[i].setFromUnitVectors(d, dir); this.R[i].premultiply(this.Al[i]); };
-    for (const [s, x] of [['Left', 1], ['Right', -1]]) { const X = new V3(x, 0, 0), D = new V3(0, -1, 0); al(I[s + 'Arm'], get(s + 'ForeArm'), X); al(I[s + 'ForeArm'], get(s + 'Hand'), X); al(I[s + 'Hand'], get(s + 'HandMiddle1'), X); al(I[s + 'UpLeg'], get(s + 'Leg'), D); al(I[s + 'Leg'], get(s + 'Foot'), D); }
-    this.hp = wp(this.b[0]); const par = this.b[0].parent; this.parQ = wq(par).invert(); this.parM = par.matrixWorld.clone().invert(); this.fing = [];
-    for (const [s, x] of [['Left', 1], ['Right', -1]]) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) for (let j = 1; j < 4; j++) { const o = get(s + 'Hand' + f + j); if (!o) continue; const a = this.Al[I[s + 'Hand']], pr = wq(o.parent).premultiply(a).invert(), me = wq(o).premultiply(a); const c = v => pr.clone().multiply(f === 'Thumb' ? new Q().setFromAxisAngle(new V3(0, 1, 0), -x * v * .35) : new Q().setFromAxisAngle(new V3(0, 0, 1), -x * v)).multiply(me); this.fing.push({ o, s: x, a: c(.25), z: c(j === 1 ? 1.25 : 1.5) }); }
-    this.root.scale.setScalar(scale); this.p = mkPose(); this.W = this.b.map(() => new Q()); this.fist = [1, 1]; this.meshes = []; model.traverse(o => { if (o.isMesh) { this.meshes.push(o); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    const J = this.b.map(o => wp(o).toArray()), SIDE = [['Left', 1], ['Right', -1]], al = (i, c) => this.Al[i].setFromUnitVectors(wp(c).sub(wp(this.b[i])).normalize(), new V3(0, -1, 0)); let rho = 0;
+    for (const [s, x] of SIDE) { const w = n => wp(get(s + n)); rho += alignArm(x, w('Arm'), w('ForeArm'), w('Hand'), w('HandMiddle1'), w('HandIndex1'), w('HandPinky1'), ['Arm', 'ForeArm', 'Hand'].map(n => this.Al[I[s + n]])) / 2; al(I[s + 'UpLeg'], get(s + 'Leg')); al(I[s + 'Leg'], get(s + 'Foot')); }
+    this.R.forEach((r, i) => r.premultiply(this.Al[i])); this.geo = geo(J, this.Al); this.geo.rho = rho;
+    this.hp = wp(this.b[0]); const par = this.b[0].parent; this.parQ = wq(par).invert(); this.parM = par.matrixWorld.clone().invert(); this.fing = []; this.toes = [];
+    for (const [s, x] of SIDE) { // three joints for every finger, the front of the foot
+      const A = this.Al[I[s + 'Hand']], hq = this.R[I[s + 'Hand']].clone().invert(); ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].forEach((f, n) => { const o = [1, 2, 3, 4].map(j => get(s + 'Hand' + f + j)), d = [0, 1, 2].map(j => wp(o[j + 1]).sub(wp(o[j])).normalize().applyQuaternion(A)); this.fing.push({ n, x, sd: x > 0 ? 0 : 1, hq, d, o: o.slice(0, 3), q: [0, 1, 2].map(j => wq(o[j]).premultiply(A)), spl: Math.atan2(d[0].z, d[0].x * x) * x }); });
+      const t = get(s + 'ToeBase'); this.toes.push({ o: t, hq: this.R[I[s + 'Foot']].clone().invert(), q: wq(t) }); }
+    this.root.scale.setScalar(scale); this.p = mkPose(); this.W = this.b.map(() => new Q()); this.fist = [.25, .25]; this.toe = [0, 0]; this.life = 0; this.meshes = []; model.traverse(o => { if (o.isMesh) { this.meshes.push(o); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
   }
   apply(P = this.p) {
     for (let i = 0; i < N; i++) { this.W[i].copy(P.q[i]).multiply(this.R[i]); const o = this.b[i]; o.quaternion.copy(i ? q0.copy(this.W[PAR[i]]).invert() : this.parQ).multiply(this.W[i]); }
     this.b[0].position.copy(this.hp).addScaledVector(P.o, this.hp.y).applyMatrix4(this.parM);
-    for (const f of this.fing) f.o.quaternion.copy(f.a).slerp(f.z, this.fist[f.s > 0 ? 0 : 1]);
+    for (const F of this.fing) { const f = this.fist[F.sd], n = F.n, x = F.x; q1.copy(F.hq); // where the joint before points, turned back
+      let k = 0, md = 0; if (n) { k = knuckle(n, f) + .03 * Math.sin(this.life * .7 + n * 1.9 + F.sd * 2); md = middle(n, f); q3.setFromAxisAngle(YX, F.spl * clamp(.62 + f * .4)); }
+      for (let j = 0; j < 3; j++) {
+        if (n) { k += j === 0 ? 0 : j === 1 ? .10 + md * 1.02 : .06 + md * .64; q2.setFromAxisAngle(ZX, -x * k).multiply(q3); }
+        else { if (j < 2) thumb(j, f, x, fv[j]); else { fv[2].crossVectors(fv[0], fv[1]); if (fv[2].lengthSq() < .004) fv[2].set(0, 0, 1).cross(fv[1]).multiplyScalar(-x); fv[2].normalize(); q0.setFromAxisAngle(fv[2], .10 + .75 * f); fv[2].copy(fv[1]).applyQuaternion(q0); } q2.setFromUnitVectors(F.d[j], fv[j]); }
+        q2.multiply(F.q[j]); F.o[j].quaternion.copy(q1).multiply(q2); q1.copy(q2).invert(); } }
+    this.toes.forEach((t, i) => t.o.quaternion.copy(t.hq).multiply(q0.setFromAxisAngle(XX, -this.toe[i])).multiply(t.q));
   }
   at(n, out) { return out.setFromMatrixPosition(this.b[I[n]].matrixWorld); }
 }

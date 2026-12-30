@@ -27,7 +27,7 @@ def stitch(d,s,off,pitch=.0045,w=.0009,h=.0007):# rows of thread each side of a 
         on=ss(.12,.22,np.abs(((s/pitch)%1)-.5)*-1+.5+.0);r=np.exp(-((d-o)/w)**2)*on;H=H+h*r-.0003*np.exp(-((d-o)/(w*2))**2);M=np.maximum(M,r)
     return H,M
 def garment(name):
-    P=np.load(W+name+'_pos.npy');R=P.shape[0];ao=up(np.load(W+name+'_ao.npy'),R)[...,0];ao=g(ao,1.2);x,y,z=P[...,0],P[...,1],P[...,2];ax=np.abs(x);sg=np.where(x>0,1,-1)
+    P=np.load(W+name+'_pos.npy');R=P.shape[0];ao=up(np.load(W+name+'_ao.npy'),R)[...,0];ao=.34+.66*g(ao,1.2);x,y,z=P[...,0],P[...,1],P[...,2];ax=np.abs(x);sg=np.where(x>0,1,-1)
     H=np.zeros((R,R),'f4');T=np.zeros((R,R),'f4');seam=np.zeros((R,R),'f4');lim=np.ones((R,R),bool)
     def add(d,s,where,off=(-.0042,.0042),dep=.0010,w=.0011):
         nonlocal H,T,seam
@@ -108,10 +108,6 @@ def head(): # photo skin (CC0) + stubble, pores, creases and a scalp under the h
     sx,sy=slopes(H*ok,P);oil=np.maximum(nose,np.exp(-(x/.03)**2-((z-1.765)/.02)**2)*front);rough=.52-.10*oil-.17*lipm+.035*mo*.5+.05*np.clip(-pore,0,1)+.2*sc+.08*bd
     out('head_c',a,True,92);out('head_n',nrm(np.clip(sx,-1,1),np.clip(sy,-1,1)),q=90)
     out('head_orm',np.stack([.35+.65*ao,np.clip(rough,.2,1),np.clip(ss(.070,.079,ax)*ss(1.655,1.665,z)*ss(1.75,1.742,z)+.35*np.exp(-((ax-.016)/.006)**2-((z-1.682)/.008)**2)*front,0,1)],-1));np.save(W+'tone.npy',np.median(a[(z<1.60)&(z>1.57)&(ax<.05)],axis=0));print('head',np.load(W+'tone.npy'))
-def hands():
-    R=1024;P=np.load(W+'hands_pos.npy');ao=g(up(np.load(W+'hands_ao.npy'),R)[...,0],1.5);n=load(MODELS+'body_normal.png',R) if os.path.exists(MODELS+'body_normal.png') else load(W+'hand_n.png',R);Image.fromarray((n[::-1]*255).astype('u1')).save(W+'hand_n.png')
-    tone=np.array([.52,.335,.262]);ax,y,z=np.abs(P[...,0]),P[...,1],P[...,2];Hn=np.array(J['LHand']);d=np.linalg.norm(np.stack([ax,y,z],-1)-Hn,axis=-1);tip=ss(.13,.19,d);kn=np.exp(-((d-.095)/.012)**2)*.6+np.exp(-((d-.128)/.008)**2)*.4;mo=noise(R,7,31);mf=noise(R,1.6,32);a=tone*(1+.05*mo+.03*mf)[...,None]*(1-(tip*.22+kn*.20)[...,None]*np.array([.0,.9,.8]))*(.62+.38*ao)[...,None]
-    ve=np.exp(-(noise(R,16,33)/.05)**2)*ss(.02,.05,d)*ss(.11,.08,d);a=a*(1-.12*ve[...,None]*np.array([1,.5,.2]));H=np.minimum(noise(R,1.3,34),0)*4e-5+np.abs(noise(R,3,35))*-2e-5+ve*2e-4;sx,sy=slopes(H,P);bx,by=sl(n);out('hands_c',a,True,90);out('hands_n',nrm(bx*1.1+np.clip(sx,-.6,.6),by*1.1+np.clip(sy,-.6,.6)),q=90);out('hands_orm',np.stack([.3+.7*ao,np.clip(.54+.03*mo-.10*tip,0,1),0*ao],-1));print('hands')
 def eye():
     from PIL import Image as I
     M=I.open(MH+'eyes_brown.png').convert('RGBA').resize((1024,1024));m=np.asarray(M).astype('f4')[::-1]/255;c=m[...,:3]**2.2;al=m[...,3];R=1024

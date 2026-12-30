@@ -3,7 +3,7 @@ import sys
 from rlib import *
 import bmesh,numpy as np,random
 from mathutils import Vector,noise
-W=WORK;bpy.ops.wm.open_mainfile(filepath=W+'d.blend');O=bpy.data.objects;arm=O['Armature'];J={b.name:arm.matrix_world@b.head_local for b in arm.data.bones};ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(min(1,max(0,(x-a)/(b-a))))
+W=WORK;bpy.ops.wm.open_mainfile(filepath=W+'c2.blend');O=bpy.data.objects;arm=O['Armature'];J={b.name:arm.matrix_world@b.head_local for b in arm.data.bones};ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(min(1,max(0,(x-a)/(b-a))))
 def act(o,*r):
     bpy.ops.object.select_all(action='DESELECT')
     for x in r+(o,):x.hide_set(False);x.select_set(True)
@@ -24,10 +24,10 @@ for i in range(n_):
         lo=[vs[i*m_+j].co.copy() for j in range(m_)]
         for j in range(4,m_-2):t=(j-3)/(m_-5);b=lo[0].lerp(lo[8],t);vs[i*m_+j].co=lo[j].lerp(b+(lo[j]-b)*.22,k)
 # metric UVs for tiling parts
-belt=[o for o in O if o.name=='Belt' or o.name.startswith('Wolf3D_Outfit_Bottom')]
+belt=[o for o in O if o.name=='Belt' or o.name.startswith(('Loop_','Buckle_'))]
 for o in belt:
     act(o);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.cube_project(cube_size=D);bpy.ops.object.mode_set(mode='OBJECT')
-    c=[v.co for v in o.data.vertices];buckle=min(v.y for v in c)<-.13 and max(abs(v.x) for v in c)<.035;mat(o,'Metal' if buckle else 'Leather' if o.name=='Belt' else 'Webbing')
+    mat(o,'Metal' if o.name[0:6]=='Buckle' else 'Leather' if o.name=='Belt' else 'Webbing')
 sh=O['Shirt'];u=sh.data.uv_layers[0].data
 for l in u:l.uv=(l.uv.x*4,l.uv.y*2.4)
 mat(sh,'Jersey')
@@ -63,9 +63,7 @@ for o in keep+[b0]:
 transfer(sh,jl)
 for v in sh.data.vertices: # collar of the tee follows the neck a little
     pass
-for o in belt:
-    if o.name=='Belt':continue
-bo=merge('Wolf3D_Outfit_Bottom','BeltLoops','M_Webbing');bk=merge('Wolf3D_Outfit_Bottom','Buckle','M_Metal')
+bo=merge('Loop_','BeltLoops','M_Webbing');bk=merge('Buckle_','Buckle','M_Metal')
 def head(o):o.vertex_groups.clear();o.vertex_groups.new(name='Head').add(list(range(len(o.data.vertices))),1,'REPLACE')
 def neck(o): # head bone above the jaw line, neck below it, chest under the shirt
     N=o.vertex_groups.new(name='Neck');S2=o.vertex_groups.new(name='Spine2');Hg=o.vertex_groups['Head']
@@ -74,8 +72,9 @@ def neck(o): # head bone above the jaw line, neck below it, chest under the shir
         Hg.add([v.index],max(hw,1e-4),'REPLACE');N.add([v.index],max(1-hw-sw,0),'REPLACE');S2.add([v.index],sw,'REPLACE')
 
 for v in O['Brows'].data.vertices:v.co+=(v.co-Vector((0,.0,1.72))).normalized()*.0011
-bpy.data.objects.remove(O['Hair'],do_unlink=True);bpy.data.objects.remove(O['HairCap'],do_unlink=True) # hair ships separately, see d_hair2.py
-hd=O['Wolf3D_Head'];mat(hd,'Head');act(O['Wolf3D_Body'],O['Wolf3D_Body.002']);bpy.ops.object.join();mat(O['Wolf3D_Body'],'Hands');act(O['EyeLeft'],O['EyeRight']);bpy.ops.object.join();mat(O['EyeLeft'],'Eye');mat(O['Lashes'],'Lash');mat(O['Brows'],'Brow');[head(O[n]) for n in('Wolf3D_Head','EyeLeft','Lashes','Brows')];neck(hd)
+with bpy.data.libraries.load(W+'hands.blend') as (s_,d_):d_.objects=['HandL','HandR'] # the hair ships separately, see d_hair2.py
+for o in d_.objects:bpy.context.scene.collection.objects.link(o)
+hd=O['HeadMesh'];mat(hd,'Head');act(O['HandL'],O['HandR']);bpy.ops.object.join();mat(O['HandL'],'Hands');act(O['EyeLeft'],O['EyeRight']);bpy.ops.object.join();mat(O['EyeLeft'],'Eye');mat(O['Lashes'],'Lash');mat(O['Brows'],'Brow');[head(O[n]) for n in('HeadMesh','EyeLeft','Lashes','Brows')];neck(hd)
 def collar(): # lift the tee off the neck, give it a ribbed band, and let both move with the neck they rest on
     from mathutils.bvhtree import BVHTree
     hb=bmesh.new();hb.from_mesh(hd.data);hb.normal_update();T=BVHTree.FromBMesh(hb);b=bmesh.new();b.from_mesh(sh.data);uv=b.loops.layers.uv.active;dl=b.verts.layers.deform.verify()
@@ -119,8 +118,8 @@ def collar(): # lift the tee off the neck, give it a ribbed band, and let both m
         for g,x in zip(gi,(hw,1-hw-sw,sw)):w[g]=w.get(g,0)+x*k
     b.normal_update();b.to_mesh(sh.data);print('collar',n,flip)
 collar()
-ex=keep+[b0,sh,pl,jl,O['Belt'],bo,bk,hd,O['Wolf3D_Body'],O['EyeLeft'],O['Lashes'],O['Brows']]
-nm={'PantsLo':'Pants_','JacketLo':'Jacket_','Wolf3D_Head':'Head_','Wolf3D_Body':'Hands_','EyeLeft':'Eyes_','Lashes':'Lash_','Brows':'Brow_','Shirt':'Shirt_'}
+ex=keep+[b0,sh,pl,jl,O['Belt'],bo,bk,hd,O['HandL'],O['EyeLeft'],O['Lashes'],O['Brows']]
+nm={'PantsLo':'Pants_','JacketLo':'Jacket_','HeadMesh':'Head_','HandL':'Hands_','EyeLeft':'Eyes_','Lashes':'Lash_','Brows':'Brow_','Shirt':'Shirt_'}
 tot=0
 for o in list(O):
     if o.type=='MESH' and o not in ex:bpy.data.objects.remove(o,do_unlink=True)
