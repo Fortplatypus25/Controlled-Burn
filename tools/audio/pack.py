@@ -1,10 +1,7 @@
 """Puts the finished sounds into the game folder with one index for all of them.
 usage: pack.py rendered_dir echo_dir game/assets/snd"""
-import sys,json,shutil;from dsp import *
+import sys,json,shutil;from dsp import *;from pack_peak import peak
 src,echo,out=sys.argv[1:4];os.makedirs(out,exist_ok=True);ix=json.load(open(src+'/index.json'));mus=json.load(open(src+'/music.json'));bufs={}
-def peak(x):
-    """seconds from the start of a sound to its loudest instant"""
-    w=max(1,int(.008*SR));e=np.convolve(x**2,np.ones(w)/w,'same');return float(np.argmax(e)/SR)
 for f in ix['files']:
     x=load(f'{src}/{f}.mp3');k=int(np.argmax(np.abs(x[:int(.2*SR)])));bufs[f]=(x,k/SR-.05-1/SR);shutil.copy(f'{src}/{f}.mp3',out)
 for n,v in ix['one'].items():

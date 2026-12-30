@@ -17,6 +17,7 @@ import { inp, pollInput, label, menu, lock, unlock, rumble } from './input.js';
 import { drawControls, tickControls, startSetup, stopSetup, setupBusy, tickSetup, initControls, padStatus } from './controls.js';
 import { SKILLS, prog, has, canBuy, buy, addXp, need, unlockAll, reset, restore, save } from './skills.js';
 import { clearGlow } from './lamps.js'; import { tickCars, placeCars } from './autos.js'; import { truck, parkTruck, tickTruck, truckHome } from './truck.js'; import { takeOffers, offered } from './offers.js'; import { tickTraffic, fillRoads, clearTraffic } from './traffic.js';
+import { rural, tickRural, under } from './rural.js'; import { tickMotors } from './motor.js';
 import { initAudio, loadSounds, setVol, setHead, vol, sfx, music, mute, tickAudio } from './audio.js';
 const $ = id => document.getElementById(id), a = new V3(), b = new V3(), c = new V3(), UP = new V3(0, 1, 0);
 
@@ -166,7 +167,7 @@ export function drawFrame() { beforePicture(focus()); if (volDt > 0) { stepVolum
 let stopped = false; function loop(now) { if (!stopped) requestAnimationFrame(loop); const raw = Math.min((now - last) / 1000, .5); last = now; if (raw <= 0) return; try { step(Math.min(raw, 1 / 20)); drawFrame(); governor(raw); } catch (e) { stopped = true; fail(e); } }
 function fail(e) { console.error(e); mute(); $('load').hidden = false; $('loadT').textContent = 'The game stopped: ' + (e?.message || e); $('barw').hidden = true; }
 async function boot(saved) {
-  restore(saved?.prog); quality.level = O.q; loadSounds({ raycast, fires, props, lamps: [] }); const total = 11 + LOAD_STEPS; let n = 0; const tick = () => { n++; $('bar').style.transform = `scaleX(${n / total})`; };
+  restore(saved?.prog); quality.level = O.q; loadSounds({ raycast, fires, props, lamps: [], up: p => p.y - heightAt(p.x, p.z), open: () => rural.open, under, tick: dt => { tickMotors(dt); tickRural(dt); } }); const total = 11 + LOAD_STEPS; let n = 0; const tick = () => { n++; $('bar').style.transform = `scaleX(${n / total})`; };
   const gl = renderer.getContext(); if (!gl) throw new Error('WebGL 2 is not available in this browser'); const gltf = f => { const l = new GLTFLoader(); l.register(p => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'blob-textures' }; }); return l.loadAsync('./assets/' + f).then(r => (tick(), r)); };
   const [hero] = await Promise.all([gltf('hero.glb'), loadMoves().then(tick), load('noise.png').then(t => { noiseTex.value = t; tick(); }), ...['burst', 'flame', 'smoke'].map(f => load(f + '.jpg', 0, 0).then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; flip['t' + f[0].toUpperCase() + f.slice(1)].value = t; tick(); })), loadHeroTextures().then(tick), loadHair()]);
   resize(); sizeHud(); await loadCounty(async t => { $('loadT').textContent = t; tick(); await new Promise(r => setTimeout(r, 20)); }); fireHook.slow = () => { if (V.on) setVolume(V.tier !== 'low', V.tier === 'ultra' ? 'high' : 'low'); }; fireHook.march = (c, d) => marchVolume(c, d, has('white') && game.mode !== 'title'); initProps(); $('loadT').textContent = 'Waking the town'; await loadPeople(); makeSpots(); placeCars(); parkTruck(); tick(); game.player = new Player(hero.scene); applyOpts(); initUi(); tick();

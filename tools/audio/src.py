@@ -7,7 +7,7 @@ def find(n):
     if '/' in n:
         for e in ('','.wav','.mp3','.flac','.ogg'):
             if os.path.isfile(f'{ROOT}/{n}{e}'):return f'{ROOT}/{n}{e}'
-    for pat in (f'esc50/{n}-*.wav',f'esc50/{n}.wav',f'sonic-pi/{n}.flac',f'blanket/{n}.ogg',f'game-sound-effects/*/{n}.mp3',f'short-video-sfx/{n}.*',f'short-video-sfx/**/{n}*'):
+    for pat in (f'esc50/{n}-*.wav',f'esc50/{n}-*.flac',f'esc50/{n}.wav',f'esc50/{n}.flac',f'sonic-pi/{n}.flac',f'blanket/{n}.ogg',f'game-sound-effects/*/{n}.mp3',f'short-video-sfx/{n}.*',f'short-video-sfx/**/{n}*'):
         g=sorted(glob.glob(f'{ROOT}/{pat}',recursive=True))
         if g:return g[0]
     raise FileNotFoundError(n)

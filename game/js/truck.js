@@ -1,7 +1,7 @@
 // The hero and his old red pickup: getting in and out, driving, the camera behind it, its lamps, and the garage it is found in again once it is lost.
 import * as THREE from 'three';
 import { V3, clamp, lerp, damp, angDiff, rand, time, camera, grade, sss } from './core.js';
-import { inp } from './input.js'; import { game, shake, say } from './state.js'; import { sfx } from './audio.js';
+import { inp } from './input.js'; import { game, shake, say } from './state.js'; import { sfx, stop } from './audio.js';
 import { stand, rouse, retire, beams, movers } from './autos.js'; import { PAVED } from './drive.js';
 import { groundAt, heightAt, solids, waterAt, raycast } from './land.js'; import { world } from './place.js'; import { day } from './day.js'; import { glow } from './lamps.js';
 import { PO } from './person.js'; import { A, mkPose, sampleAct, sampleClip, copyPose, blend, clips } from './anim.js'; import { holdWheel, girdle } from './limbs.js';
@@ -25,7 +25,7 @@ function free(c, side, o) { beside(c, side, o); if (abs(o.y - c.p.y) > 1.5) retu
 const inBox = (s, x, z, r) => { const dx = x - s.x, dz = z - s.z; if (s.k === 2) return hypot(dx, dz) < s.rad + r; return abs(dx * s.c - dz * s.s) < s.hx + r && abs(dx * s.s + dz * s.c) < s.hz + r; };
 /** the blast throws him out of the cab */
 function thrown(P, c, at) { leaveSeat(P); P.p.copy(c.world(0, 1.5, 0, a)); P.v.copy(c.v).multiplyScalar(.4).add(b.set(rand(-4, 4), 11, rand(-4, 4))); P.ground = false; P.air = true; P.inv = 0; P.hurt(34, at, 5); P.play(A.tumble, .8); }
-function leaveSeat(P) { const c = P.car; P.car = null; P.ride = null; P.st = 'move'; P.t = 0; inp.drive = false; if (c?.D) { Object.assign(c.D, { driven: false, gas: 0, brake: 0, hand: 0, steer: 0 }); if (!c.gone) { c.open('doorL', c.dead ? c.opened('doorL') : 0); c.open('doorR', c.dead ? c.opened('doorR') : 0); c.lamps(c.dead ? -1 : 0, c.dead ? -1 : 0, 0, 0); } } P.rig.root.quaternion.setFromAxisAngle(UP, P.yaw); sfx.engineOff?.(); }
+function leaveSeat(P) { const c = P.car; P.car = null; P.ride = null; P.st = 'move'; P.t = 0; inp.drive = false; if (c?.D) { Object.assign(c.D, { driven: false, gas: 0, brake: 0, hand: 0, steer: 0 }); if (!c.gone) { c.open('doorL', c.dead ? c.opened('doorL') : 0); c.open('doorR', c.dead ? c.opened('doorR') : 0); c.lamps(c.dead ? -1 : 0, c.dead ? -1 : 0, 0, 0); } } P.rig.root.quaternion.setFromAxisAngle(UP, P.yaw); }
 
 // ---------- what the player does in and around it; mixed into the player ----------
 export const cab = {
@@ -37,11 +37,11 @@ export const cab = {
     const c = this.car, R = this.ride, s = c.m.seats[0], D = c.D; R.t += dt; if (c.gone) return leaveSeat(this);
     if (R.mode === 'in') {
       const t = R.t - R.walk; c.open(R.door, 1.10 * (smooth((t + .15) / .34) - smooth((t - .74) / .26))); R.k = smooth((t - .20) / .62); if (R.snd < 1 && t > -.10) { R.snd = 1; sfx.door(R.out, 1); } if (R.snd < 2 && t > .97) { R.snd = 2; sfx.door(R.out, 0); }
-      if (t > 1.08 + R.slide) { R.mode = 'go'; R.t = 0; R.k = 1; c.open(R.door, 0); rouse(c); c.D.driven = true; sfx.engineOn?.(c); truck.found = 1; game.onDrive?.(c); }
+      if (t > 1.08 + R.slide) { R.mode = 'go'; R.t = 0; R.k = 1; c.open(R.door, 0); rouse(c); c.D.driven = true; sfx.starter(c); truck.found = 1; game.onDrive?.(c); }
     } else if (R.mode === 'out') { const t = R.t; c.open(R.door, 1.10 * (smooth(t / .26) - smooth((t - .74) / .28))); R.k = 1 - smooth((t - .16) / .56); if (R.snd < 1) { R.snd = 1; sfx.door(R.out, 1); } if (R.snd < 2 && t > .98) { R.snd = 2; sfx.door(R.out, 0); } beside(c, R.side, R.out); if (t > (Math.hypot(inp.lx, inp.ly) > .3 ? .74 : 1.04)) { const y = this.yaw; this.p.copy(R.out); const door = R.door; leaveSeat(this); this.yaw = y; c.open(door, 0); return; } }
     else {
       const dead = c.dead || truck.lost, wet = waterAt(c.p.x, c.p.z) - c.p.y; let g = inp.gas - inp.brake; if (inp.gas > .1 && inp.brake > .1) g = -inp.brake; D.gas = dead ? 0 : g; D.brake = 0; D.hand = inp.h.jump ? 1 : 0; const want = -inp.lx; D.steer = inp.pad ? want : damp(D.steer, want, abs(want) < abs(D.steer) ? 11 : 6.5, dt); D.driven = true;
-      if (inp.p.drain) { const on = lit(); truck.lamps = on ? 2 : 1; sfx.tick(); } if (inp.h.sprint && !dead) { if (!R.horn) sfx.horn?.(c.p, 1); R.horn = true; sfx.horning?.(dt, c); if ((R.hn = (R.hn || 0) - dt) < 0) { R.hn = .5; game.noise?.(a.copy(c.p).addScaledVector(c.v, .5), 'horn', .6); } } else R.horn = false;
+      if (inp.p.drain) { const on = lit(); truck.lamps = on ? 2 : 1; sfx.tick(); } if (inp.h.sprint && !dead) { if (!R.horn) R.hv = sfx.horn(c, 1); R.horn = true; if ((R.ht = (R.ht || 0) + dt) > 1.75) { R.ht = 0; R.hv = sfx.horn(c, 1); } if ((R.hn = (R.hn || 0) - dt) < 0) { R.hn = .5; game.noise?.(a.copy(c.p).addScaledVector(c.v, .5), 'horn', .6); } } else { if (R.horn) { stop(R.hv, .08); R.ht = 0; } R.horn = false; }
       if (wet > .3) { const k = min(1.2, wet); c.v.multiplyScalar(Math.exp(-k * 1.5 * dt)); if (c.v.length() > 2 && Math.random() < dt * 30) for (const w of c.wheels) fx.smoke(c.world(w.x, .3, w.z, a), b.set(rand(-1, 1), rand(1.5, 3), rand(-1, 1)).addScaledVector(c.v, .3), .7, .6, .3, 0, 3); if (wet > 1.05 && (R.wet = (R.wet || 0) + dt) > 1.6 && !truck.lost) { truck.lost = true; say('The engine drowned', 'It will be back in the garage'); } }
       if (inp.p.use || c.D.over > 1.5) this.alight(); else if (truck.lost && !c.fire && !c.dead && R.t > 1) offer('Climb out', 0, () => this.alight());
     }
@@ -52,7 +52,7 @@ export const cab = {
   alight() {
     const c = this.car, R = this.ride, sp = c.v.length(), over = (c.D?.up ?? 1) < .4; if (R.mode !== 'go') return;
     if (sp > 3.4 || over || c.fire > 0 && c.fire > c.fuse - 1.1) { const L = free(c, 1, a) ? 1 : free(c, -1, a) ? -1 : 0; this.p.copy(L ? a : c.world(0, 1.9, -.4, a)); const v = c.v.clone(); if (L) v.add(b.set(L * 3.2, 0, 0).applyQuaternion(c.q)); v.y = L ? 2.6 : 5; c.open(L < 0 ? 'doorR' : 'doorL', .9); const door = L < 0 ? 'doorR' : 'doorL'; leaveSeat(this); c.open(door, .9); this.v.copy(v).multiplyScalar(.86); this.ground = false; this.p.y += .12; if (sp > 3.4) { this.play(A.tumble, 1.1); this.inv = .25; if (sp > 9) { this.inv = 0; this.hurt((sp - 9) * 1.5, b.copy(this.p).sub(v), 0, true); } } return; }
-    const L = free(c, 1, a) ? 1 : free(c, -1, a) ? -1 : 0; if (!L) { this.p.copy(c.world(0, c.h + .15, -.3, a)); leaveSeat(this); return; } R.mode = 'out'; R.t = 0; R.snd = 0; R.side = L; R.door = L > 0 ? 'doorL' : 'doorR'; R.out.copy(a); Object.assign(c.D, { gas: 0, brake: 1, hand: 1, driven: false, steer: 0 }); sfx.engineOff?.();
+    const L = free(c, 1, a) ? 1 : free(c, -1, a) ? -1 : 0; if (!L) { this.p.copy(c.world(0, c.h + .15, -.3, a)); leaveSeat(this); return; } R.mode = 'out'; R.t = 0; R.snd = 0; R.side = L; R.door = L > 0 ? 'doorL' : 'doorR'; R.out.copy(a); Object.assign(c.D, { gas: 0, brake: 1, hand: 1, driven: false, steer: 0 }); sfx.engineOff(c);
   },
   /** he can't go on: beside the truck, on the ground */
   fallOut() { const c = this.car; this.p.copy(free(c, 1, a) || free(c, -1, a) ? a : c.world(0, c.h + .2, 0, a)); leaveSeat(this); this.v.set(0, 0, 0); this.ground = false; },

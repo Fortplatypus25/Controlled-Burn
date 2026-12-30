@@ -10,13 +10,13 @@ const buf = {}, echo = {}, B = {}, voices = new Set(), ear = { p: new V3(), r: n
 export const dbg = { log: null, get ac() { return ac; }, B, buf, echo, voices, get ix() { return ix; }, get M() { return M; }, get pool() { return pool; }, holds: () => holds };
 
 // ---------- loading ----------
-/** Starts fetching in the background. w: {raycast, fires, props, lamps} so this file does not depend on the world. */
+/** Starts fetching in the background. w: {raycast, fires, props, lamps, up(p) height over the ground, open(p) 0 between houses .. 1 in the fields, under(p) what he walks on, tick(dt)} so this file does not depend on the world. */
 export function loadSounds(w) {
   W = w; return loading ||= (async () => {
     const off = new OfflineAudioContext(1, 1, RATE), get = async f => { const r = await fetch(DIR + f, { priority: 'low' }); if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); };
     // each file opens with one click: where it lands after decoding tells how far this browser shifts the sound
     const file = async f => { const b = await off.decodeAudioData(await get(f + '.mp3')), d = b.getChannelData(0); let k = 0; for (let i = 1, n = .2 * b.sampleRate; i < n; i++) if (Math.abs(d[i]) > Math.abs(d[k])) k = i; buf[f] = { b, s: k / b.sampleRate - ix.click }; };
-    ix = await fetch(DIR + 'index.json').then(r => r.json()); await Promise.all([file('body'), file('fire')]); await Promise.all([file('loops'), ...['street', 'roof'].map(async n => { echo[n] = await get(`ir_${n}.wav`); })]); setEcho(); await Promise.all([file('music'), file('city')]);
+    ix = await fetch(DIR + 'index.json').then(r => r.json()); await Promise.all([file('body'), file('fire')]); await Promise.all([file('loops'), file('rural'), ...['street', 'roof'].map(async n => { echo[n] = await get(`ir_${n}.wav`); })]); setEcho(); await Promise.all([file('music'), file('motor')]);
   })().catch(e => console.warn('Some sounds did not load:', e?.message || e));
 }
 async function setEcho() { if (!ac || !B.street) return; for (const n of ['street', 'roof']) if (echo[n] && !B[n].buffer) try { B[n].buffer = await ac.decodeAudioData(echo[n].slice(0)); } catch { } }
@@ -54,7 +54,7 @@ function hidden(p) { if (!W) return 0; let n = 0; for (const h of [.6, 2.6]) { q
 
 // ---------- voices ----------
 // o: p a place | f something with a place (.p) to follow | g dB | r speed | t delay (s) | at when its loudest instant should fall (s) | bus | w echo amount | ok() still wanted when its time comes
-const OWN = { ui: 1, mus: 1, near: 1 }, recent = {}, LIMIT = { punch: [4, .02], smash: [3, .05], fist: [5, .03], ignite: [4, .06], wood: [4, .05], drum: [3, .05], chip: [5, .03], ember: [6, .03], shot: [6, .03], gear: [3, .05], cloth: [2, .06], foot: [4, .05], walk: [6, .04], boom: [4, .05], burst: [5, .05], clang: [3, .05], drop: [3, .08], rollthunder: [2, .5], tick: [3, .03] };
+const OWN = { ui: 1, mus: 1, near: 1 }, recent = {}, LIMIT = { punch: [4, .02], smash: [3, .05], fist: [5, .03], ignite: [4, .06], wood: [4, .05], drum: [3, .05], chip: [5, .03], ember: [6, .03], shot: [6, .03], gear: [3, .05], cloth: [2, .06], foot: [4, .05], walk: [6, .04], boom: [4, .05], burst: [5, .05], clang: [3, .05], drop: [3, .08], rollthunder: [2, .5], tick: [3, .03], tuut: [4, .05], chirp: [3, .2], robin: [2, .3], honk: [3, .2], bark: [3, .15], cow: [3, .4], stepgrass: [6, .05], stepgravel: [6, .05], stepwood: [6, .05], bell: [2, .5], scanner: [1, .2], paging: [1, .5], coins: [2, .1] };
 const place = v => v.o.f ? (v.at ||= new V3()).copy(v.o.f.p).setY(v.o.f.p.y + (v.o.y ?? 1.1)) : v.o.p;
 function voice(n, S, t, o, loop) {
   const F_ = buf[S[0]]; if (!F_) return null; const src = ac.createBufferSource(); src.buffer = F_.b; const bus = B[o.bus || 'fx'], v = { n, o, src, base: db(t[2] + (o.g || 0)), rate: o.r || 1, amp: o.amp ?? 1, want: o.amp ?? 1, occ: 0, loop, start: now, u: now }; let when = now + (o.at !== undefined ? Math.max(0, o.at - (t[3] || 0) / v.rate) : o.t || 0);
@@ -72,7 +72,7 @@ const aim = (v, t) => { const x = H.x, y = H.y, z = -H.z; if (t) { to(v.pn.posit
 export function play(n, o = {}) {
   if (!awake()) return null; const S = ix.one[n]; if (!S || !buf[S[0]]) return null; now = ac.currentTime; const R = recent[n] ||= { t: -9, k: [] }, [most, gap] = LIMIT[n] || [4, .04], when = now + (o.t || o.at || 0); if (Math.abs(when - R.t) < gap && !o.at) return null;
   let same = 0, old = null, quiet = null; for (const v of voices) { if (v.n === n && !v.off) { same++; if (!old || v.start < old.start) old = v; } if (!v.loop && !v.off && v.o.bus !== 'mus' && (!quiet || v.base * v.amp < quiet.base * quiet.amp)) quiet = v; } if (same >= most) stop(old, .06); else if (voices.size > 46 && quiet) stop(quiet, .05);
-  let k = 0; const N = S.length - 1; if (N > 1) do k = Math.random() * N | 0; while (R.k.includes(k)); R.k.push(k); while (R.k.length > (N > 3 ? 2 : 1)) R.k.shift(); R.t = when;
+  let k = 0; const N = S.length - 1; if (o.take !== undefined) k = o.take % N; else if (N > 1) do k = Math.random() * N | 0; while (R.k.includes(k)); R.k.push(k); while (R.k.length > (N > 3 ? 2 : 1)) R.k.shift(); R.t = when;
   const own = o.bus === 'mus', v = voice(n, S, S[1 + k], { ...o, p: o.p && !o.live ? o.p.clone() : o.p, r: (o.r || 1) * (own ? 1 : 1 + rand(-.045, .045)), g: (o.g || 0) + (own ? 0 : rand(-1.2, 1.2)) }); if (dbg.log && v) dbg.log.push([+now.toFixed(3), +v.start.toFixed(3), n, k, +(20 * Math.log10(v.g.gain.value + 1e-6)).toFixed(1)]); return v;
 }
 const loop = (n, o = {}) => { if (!awake()) return null; const S = ix.loop[n]; now = ac.currentTime; return S && buf[S[0]] ? voice(n, S, S[1 + (o.take || 0)], o, true) : null; };
@@ -90,7 +90,7 @@ function duck(x, hold, rel) { if (now < duckT && x < duckX) return; duckT = now 
 // ---------- sustained powers: two copies of a loop, left and right ----------
 const holds = {};
 function hold(n, g, r = 1, atk = .05, rel = .12, bus = 'fx', w = .25) {
-  let h = holds[n]; if (!h) { if (g < .004 || !awake()) return; const v = [-.5, .5].map(pan => loop(n, { pan, bus, w, g: -3, amp: 0, free: 1 })); if (!v[0]) return; h = holds[n] = { v, g: 0, r: 0, q: 0 }; }
+  let h = holds[n]; if (!h) { if (g < .004 || !awake()) return; const v = [-.5, .5].map((pan, i) => loop(n, { pan, bus, w, g: -3, amp: 0, free: 1, take: ix.loop[n]?.length > 2 ? i : 0 })); if (!v[0]) return; h = holds[n] = { v, g: 0, r: 0, q: 0 }; }
   if (Math.abs(g - h.g) > .015 || (g < .004) !== (h.g < .004)) { for (const v of h.v) { to(v.g.gain, v.base * g, g > h.g ? atk : rel); if (v.s) to(v.s.gain, v.base * w * g, g > h.g ? atk : rel); } h.g = g; } r *= 1 - .38 * slow; if (Math.abs(r - h.r) > .004) { h.v.forEach((v, i) => to(v.src.playbackRate, r * (1 + i * .011), .06)); h.r = r; }
   if (g < .004) { h.q += 1; if (h.q > 90) { for (const v of h.v) stop(v, .05); delete holds[n]; } } else h.q = 0;
 }
@@ -107,12 +107,15 @@ function fires() {
   } else for (const [k, v] of pool) if (v.n === 'flame' && !game.shots.includes(k)) { stop(v, .1); pool.delete(k); }
   for (const c of C) { let v = pool.get(c.k); if (!v || v.off) { v = loop(c.n, { p: c.p, bus: 'fire', w: .3, amp: c.n === 'flame' ? c.g : 0, ...c.o }); if (!v) continue; pool.set(c.k, v); } v.want = c.g; }
 }
-// ---------- the city around the square ----------
-let bed = null, cityT = 5, dripT = 3; const FAR = { siren: 2, horn: 4, heli: 1, gust: 4, creak: 2, rollthunder: 1 };
-function city(dt) {
-  return; if (!bed && buf.city && awake()) { bed = [-.75, .75].map((pan, i) => loop('bed', { pan, take: i, bus: 'amb', amp: 0, free: 1 })); bed.forEach(v => v.want = 1); } if (bed) { const h = clamp(ear.p.y / 30); for (const v of bed) { v.want = 1 + h * .5; to(v.g.gain, v.base * v.amp, .3); } }
-  if ((cityT -= dt) < 0) { cityT = rand(7, 18); let r = rand(14), n = 'gust'; for (const k in FAR) if ((r -= FAR[k]) < 0) { n = k; break; } play(n, { bus: 'amb', pan: rand(-.6, .6), g: n === 'rollthunder' ? -3 : 0, r: rand(.93, 1.06) }); }
-  if ((dripT -= dt) < 0) { dripT = rand(1.5, 6); if (ear.p.y < 9) { const a = rand(6.28), d = rand(4, 11); play('drip', { p: q2.set(ear.p.x + Math.sin(a) * d, rand(1, 4), ear.p.z + Math.cos(a) * d), bus: 'amb', g: 4, w: 2 }); } }
+// ---------- anything else that sounds on and on: engines, sirens, a creek, a radio. Whoever wants one asks for it again every frame ----------
+const kept = new Map(), asked = [];
+/** key: any object that stays the same while the sound goes on; g loudness, r speed; o {bus, w, v velocity for the Doppler shift, y, take} */
+export const sound = (key, n, p, g, r = 1, o) => { if (g > .003) asked.push({ key, n, p, g, r, o, s: 0 }); };
+/** wide sounds without a place: wind, crickets */
+export const bed = (n, g, r = 1, atk = .5, rel = .5) => hold(n, g, r, atk, rel, 'amb', 0);
+function sustained() {
+  if (!asked.length && !kept.size) return; for (const c of asked) c.s = c.g * 5 / Math.max(c.p.distanceTo(ear.p), 3) * (kept.has(c.key) ? 1.35 : 1) * (c.o?.far || 1); asked.sort((a, b) => b.s - a.s); if (asked.length > 15) asked.length = 15; const C = new Map(); for (const c of asked) if (c.s > .004) C.set(c.key, c);
+  for (const [k, v] of kept) { const c = C.get(k); if (!c || v.off || v.n !== c.n) { stop(v, .3); kept.delete(k); } } for (const [k, c] of C) { let v = kept.get(k); if (!v) { v = loop(c.n, { p: c.p, bus: 'fx', w: .3, amp: 0, live: 1, ...c.o }); if (!v) continue; kept.set(k, v); } v.want = c.g; v.rate = c.r; v.o.p = c.p; if (c.o?.v) v.o.v = c.o.v; } asked.length = 0;
 }
 // ---------- the score: four layers of one eight-bar phrase, brought in as the fight grows ----------
 const M = { on: null, lv: { strings: 0, pulse: 0, drums: 0, brass: 0 }, t0: 0, mode: '', bar: -1, brass: 0, cue: null }, BAR = 60 / 108 * 4;
@@ -136,6 +139,8 @@ function score(dt) {
 const DOWN = { slow: [.04, .54], run: [.10, .60] };
 function steps(o, hs, f) { const a = o.ph1 ?? o.ph, b = o.ph, k = clamp((hs - 1.4) / 3); o.ph1 = b; if (b - a > .5 || b <= a) return; for (let i = 0; i < 2; i++) { const c = lerp(DOWN.slow[i], DOWN.run[i], k); if (Math.floor(b - c) > Math.floor(a - c) && now - (o.stp || 0) > .11) { o.stp = now; f(i); } } }
 
+/** one step: the sole on whatever lies under it */
+function tread(o, n, g, r, wall) { const u = wall ? '' : W.under?.(o.p) || ''; if (u) play('step' + u, { f: o, y: .1, g: g + (n === 'walk' ? -3 : 1), r: r * (n === 'bigstep' ? .85 : 1), bus: 'foley', w: u === 'wood' ? .7 : .2 }); if (!u || n === 'bigstep') play(n, { f: o, y: .1, g, r, bus: 'foley', w: .8 }); else if (u !== 'wade') play(n, { f: o, y: .1, g: g - 9, r: r * .9, bus: 'foley', w: .2 }); }
 // ---------- once a frame ----------
 /** dt in real seconds */
 export function tickAudio(dt, isPaused) {
@@ -144,18 +149,19 @@ export function tickAudio(dt, isPaused) {
   slow = damp(slow, isPaused ? 0 : clamp((1 - time.scale) / .72), 16, dt); if (isPaused !== paused) { paused = isPaused; for (const b of [B.world, B.near]) to(b.gain, paused ? 0 : 1, paused ? .05 : .12); }
   muffle = Math.max(0, muffle - dt * .75); const weak = !title && !P.dead && P.hp < 30 ? 1 - P.hp / 30 : 0; let cut = 20000 * Math.exp(-3.1 * slow - 2.6 * muffle * muffle - 1.5 * weak); if (P.dead) cut = Math.min(cut, 1400); if (Math.abs(Math.log(cut / (B.cut || 1))) > .03) { B.cut = cut; to(B.dull.frequency, cut, .03); }
   const mc = paused ? 650 : 20000 * Math.exp(-2.9 * slow - 1.2 * muffle * muffle); if (Math.abs(Math.log(mc / (B.mc || 1))) > .03) { B.mc = mc; to(B.musF.frequency, mc, .05); }
-  const roof = clamp((ear.p.y - 7) / 12); if (Math.abs(roof - (B.rf ?? -1)) > .02) { B.rf = roof; to(B.roofG.gain, Math.sin(roof * 1.5708) * db(B.lvR), .2); to(B.streetG.gain, Math.cos(roof * 1.5708) * db(B.lvS), .2); }
+  const roof = W.open ? W.open(ear.p) : 0; if (Math.abs(roof - (B.rf ?? -1)) > .02) { B.rf = roof; to(B.roofG.gain, Math.sin(roof * 1.5708) * db(B.lvR), .2); to(B.streetG.gain, Math.cos(roof * 1.5708) * db(B.lvS), .2); }
   if (!paused) {
     const st = P.st, v = P.v, hs = Math.hypot(v.x, v.z), sp = Math.hypot(hs, v.y), on = !title && !P.dead, ch = on ? clamp(P.charge / .7) : 0, hot = on && P.flaming;
     if (hot && !B.hot) play('cast', { f: P, g: -3 }); if (!hot && B.hot) play('deadlighter', { f: P, g: 5, r: .85 }); B.hot = hot; hold('flame', hot ? 1 : 0, 1, .06, .09); hold('jet', on && P.fly ? lerp(.55, 1, clamp(sp / 22)) : 0, .9 + clamp(sp / 34) * .28, .06, .1); hold('wings', on && st === 'wings' ? lerp(.4, 1, clamp((P.ws - 8.5) / 26)) : 0, .88 + clamp((P.ws || 0) / 42) * .24, .1, .15);
     hold('slide', on && st === 'slide' ? clamp(P.ss / 15) : 0, .85 + clamp((P.ss || 0) / 27) * .25, .03, .1); hold('absorb', on && P.draining ? 1 : 0, 1, .15, .15); hold('charge', ch > .25 && has('charge') ? ch : 0, .8 + ch * .35, .06, .04); hold('bodyfire', on && (st === 'wall' || (P.sprint && P.ground && hs > 8)) ? .45 : 0, 1.15, .1, .15, 'foley');
-    hold('wind', on ? clamp((sp - 9) / 32) ** 1.2 * (st === 'dive' ? 1.2 : 1) + clamp((ear.p.y - 10) / 45) * .14 : .02, .8 + clamp(sp / 48) * .5, .12, .2, 'amb', 0); hold('heart', weak > 0 ? .55 + .45 * weak : 0, 1 + weak * .35, .1, .2, 'foley', 0);
-    if (on && ((P.ground && st === 'move') || st === 'wall') && hs + (st === 'wall' ? 9 : 0) > .5) steps(P, hs, i => { play('foot', { f: P, y: .1, g: clamp((hs - 2) / 8) * 5 - 1.5 + (st === 'wall' ? 2 : 0), r: st === 'wall' ? 1.08 : 1, bus: 'foley', w: .8 }); if (Math.random() < .35) play('cloth', { f: P, g: -3 + clamp(hs / 13) * 4, bus: 'foley', w: .2 }); }); else P.ph1 = P.ph;
-    for (const e of game.enemies) { if (e.car || e.beast) continue; if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = Math.hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { play(e.k.armor ? 'bigstep' : 'walk', { f: e, y: .1, g: clamp((s - 1.5) / 4) * 4, bus: 'foley' }); if (Math.random() < .25) play('cloth', { f: e, g: -2, bus: 'foley', w: .2 }); }); }
-    if (on && P.ult >= 100 && (B.ult ?? 100) < 100) play('ready', { f: P }); B.ult = P.ult; fires(); city(dt);
+    hold('wind', on ? clamp((sp - 9) / 32) ** 1.2 * (st === 'dive' ? 1.2 : 1) + clamp(((W.up?.(ear.p) ?? 2) - 6) / 45) * .16 : .02, .8 + clamp(sp / 48) * .5, .12, .2, 'amb', 0); hold('heart', weak > 0 ? .55 + .45 * weak : 0, 1 + weak * .35, .1, .2, 'foley', 0);
+    if (on && ((P.ground && st === 'move') || st === 'wall') && hs + (st === 'wall' ? 9 : 0) > .5) steps(P, hs, i => { tread(P, 'foot', clamp((hs - 2) / 8) * 5 - 1.5 + (st === 'wall' ? 2 : 0), st === 'wall' ? 1.08 : 1, st === 'wall'); if (Math.random() < .35) play('cloth', { f: P, g: -3 + clamp(hs / 13) * 4, bus: 'foley', w: .2 }); }); else P.ph1 = P.ph;
+    for (const e of game.enemies) { if (e.car || e.beast) continue; if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = Math.hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { tread(e, e.k.armor ? 'bigstep' : 'walk', clamp((s - 1.5) / 4) * 4, 1); if (Math.random() < .25) play('cloth', { f: e, g: -2, bus: 'foley', w: .2 }); }); }
+    if (on && P.ult >= 100 && (B.ult ?? 100) < 100) play('ready', { f: P }); B.ult = P.ult; fires();
   }
-  score(dt); tickVoices(dt);
+  if (!paused) W.tick?.(dt, ear); else asked.length = 0; sustained(); score(dt); tickVoices(dt);
 }
+export { stop, ear, awake };
 B.lvS = -7; B.lvR = -12; // how strong the echo is between buildings and on a roof, against the sound itself
 
 // ---------- what happened ----------
@@ -182,7 +188,12 @@ export const sfx = {
   clang(p) { play('clang', { p }); }, windup(e, t, big) { const ok = () => e.st === 'wind' && !e.dead; play('cloth', { f: e, g: 8 }); if (big) play('bigstep', { f: e, y: .1, g: 4 }); play(big ? 'bigswing' : 'swing', { f: e, at: t, ok, g: big ? 4 : 5, r: big ? .8 : .92 }); }, aim(e) { play('bolt', { f: e, g: 3 }); }, drop(p, g = 0) { play('drop', { p, g }); },
   gun(p, q, hit, wall) { play('shot', { p }); play('casing', { p: near(p, .8), t: rand(.35, .6), g: 2 }); if (hit) return; const d = q2.copy(q).sub(p), l = d.length(); d.divideScalar(l); const along = clamp(q.clone().copy(ear.p).sub(p).dot(d), 0, l), by = p.clone().addScaledVector(d, along); if (by.distanceTo(ear.p) < 6) play('bullet', { p: by }); if (wall) { play('chip', { p: C(q), g: 5 }); if (Math.random() < .3) play('ricochet', { p: C(q) }); } },
   // things
-  door(p, open) { play(open ? 'cloth' : 'drum', { p, g: open ? 6 : 1, r: open ? .8 : 1.5 }); }, crash(p, v) { const k = clamp(v / 9, .12, 1.5); play('drum', { p, g: size(k) + 4, r: rand(.6, .8) }); if (v > 2.5) play('smash', { p, g: size(k) - 2, r: .8 }); if (v > 4) { play('shrapnel', { p, t: .03, g: size(k) }); settle(p, k * 4 | 0, 2); } if (v > 8) push(3); }, glass(p, k = 1) { play('chip', { p, g: 6 + size(k), r: 1.5 }); play('casing', { p, t: .05, g: 10 + size(k), r: .8 }); play('shrapnel', { p, t: .04, g: size(k) - 4, r: 1.35 }); }, thump(p, k = .5) { play('punch', { p, g: size(clamp(k, .2, 1.4)) + 3, r: .7 }); play('cloth', { p, g: 8 }); }, knock(kind, p, v) { play(kind === 'crate' ? 'wood' : 'drum', { p, g: size(clamp(v, .12, 1.2)) + 2 }); }, crack(p) { play('smashwood', { p }); settle(p, 2, 1); }, burstBarrel(p) { play('drum', { p, g: 5, r: .8 }); play('shrapnel', { p, t: .06 }); }, bounce(p) { play('chip', { p, g: 5, r: .8 }); },
+  door(p, open) { play(open ? 'dooropen' : 'cardoor', { p }); }, crash(p, v) { const k = clamp(v / 9, .12, 1.5); play('drum', { p, g: size(k) + 4, r: rand(.6, .8) }); if (v > 2.5) play('smash', { p, g: size(k) - 2, r: .8 }); if (v > 4) { play('shrapnel', { p, t: .03, g: size(k) }); settle(p, k * 4 | 0, 2); } if (v > 8) push(3); }, glass(p, k = 1) { play('chip', { p, g: 6 + size(k), r: 1.5 }); play('casing', { p, t: .05, g: 10 + size(k), r: .8 }); play('shrapnel', { p, t: .04, g: size(k) - 4, r: 1.35 }); }, thump(p, k = .5) { play('punch', { p, g: size(clamp(k, .2, 1.4)) + 3, r: .7 }); play('cloth', { p, g: 8 }); }, knock(kind, p, v) { play(kind === 'crate' ? 'wood' : 'drum', { p, g: size(clamp(v, .12, 1.2)) + 2 }); }, crack(p) { play('smashwood', { p }); settle(p, 2, 1); }, burstBarrel(p) { play('drum', { p, g: 5, r: .8 }); play('shrapnel', { p, t: .06 }); }, bounce(p) { play('chip', { p, g: 5, r: .8 }); },
+  // vehicles
+  horn(c, k = 1) { return play(c.m?.mass > 4000 ? 'airhorn' : 'tuut', { f: c, y: .9, g: size(k), take: c.m?.mass > 4000 ? 0 : Math.floor((c.seed || 0) * 2.99), v: c.v }); }, toot(c, k = .8) { return play('tuut', { f: c, y: .9, g: size(k), take: 3, r: .92 + (c.seed || .5) * .16 }); }, starter(c) { play('starter', { f: c, y: .8 }); }, engineOff(c) { play('engineoff', { f: c, y: .8 }); }, shift(c) { play('shifter', { f: c, y: .8 }); }, backfire(p) { play('backfire', { p }); }, bump(p, k = 1) { play('bump', { p, g: size(clamp(k, .15, 1.4)) }); },
+  // the house, the shops, his pockets
+  houseDoor(p, open) { play(open ? 'housedoor' : 'doorshut', { p }); }, shopBell(p) { play('shopbell', { p }); }, register(p) { play('register', { p }); }, coins(o) { play('coins', o ? { f: o } : { bus: 'ui', g: 6 }); }, rustle(o) { play('rustle', o ? { f: o } : { bus: 'ui', g: 6 }); }, bag() { play('zipbag', { bus: 'ui', g: 4 }); }, bite(o) { play('bite', { f: o, y: 1.6 }); }, gulp(o) { play('gulp', { f: o, y: 1.6 }); }, can(o) { play('canopen', { f: o, y: 1.2 }); }, match(o) { play('strike', { f: o, y: 1.2, g: 4 }); }, splash(p, k = 1) { play('splash', { p, g: size(k) }); },
+  siren(p) { return play('fieldsiren', { p, g: 16, w: 1.4, bus: 'amb' }); }, paging(o) { return play('paging', o ? { ...o } : { bus: 'ui' }); }, scanner(o, take) { return play('scanner', { ...o, take }); },
   // menus and progress
   tick() { play('tick', { bus: 'ui' }); }, press() { play('strike', { bus: 'ui' }); }, page() { play('page', { bus: 'ui' }); }, brand() { play('brand', { bus: 'ui' }); }, lesson() { play('lesson', { bus: 'ui' }); }, level() { play('level', { bus: 'ui' }); },
 };
