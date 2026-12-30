@@ -70,8 +70,10 @@ export function putBack(p) {
 export function resetProps() { for (const p of [...restless]) putBack(p); }
 const HOT = [], kindle = p => { if (p.car || p.beast) return hooks.warm?.(p); if (!p.lit && (p.k.fuel || p.boom)) { burning.add(p); restless.add(p); } };
 export const hooks = { blast: null, heat: null, pump: null, car: null, warm: null, near: (x, z, r, out) => nearProps(x, z, r, out) };
-/** heat for everything within r metres: loose things here, grass, trees and houses through the hook */
-export function heatProps(p, r, amt) { for (const o of nearProps(p.x, p.z, r, HOT)) { const d = nearOf(o, p, HV).distanceTo(p); if (d < r + (o.near ? 0 : o.s)) { o.heat += amt * (1 - clamp(d / (r + o.s)) * .6); kindle(o); } } hooks.heat?.(p, r, amt); }
+/** heat for loose things and vehicles within r metres */
+export function warmThings(p, r, amt) { for (const o of nearProps(p.x, p.z, r, HOT)) { const d = nearOf(o, p, HV).distanceTo(p); if (d < r + (o.near ? 0 : o.s)) { o.heat += amt * (1 - clamp(d / (r + o.s)) * .6); kindle(o); } } }
+/** the same, and grass, trees and houses through the hook */
+export function heatProps(p, r, amt) { warmThings(p, r, amt); hooks.heat?.(p, r, amt); }
 /** imp: change of speed in m/s for something of 15 kg */
 export function hurtProp(p, dmg, imp, at, blast) {
   if (p.dead) return; if (p.car) return hooks.car?.(p, dmg, imp, at, blast); if (imp) { const l = imp.length(), k = clamp(15 / p.k.kg, .05, 1.25); if (l > p.k.hold && l * k > .25) { const b = wake(p); if (b) { b.velocity.x += imp.x * k; b.velocity.y += imp.y * k; b.velocity.z += imp.z * k; b.angularVelocity.x += rand(-4, 4) * k; b.angularVelocity.y += rand(-3, 3) * k; b.angularVelocity.z += rand(-4, 4) * k; } } }

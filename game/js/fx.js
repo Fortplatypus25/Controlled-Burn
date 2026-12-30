@@ -80,7 +80,7 @@ const ask = (p, i, r, col) => { const q = req[nr] ||= { x: 0, y: 0, z: 0, i: 0, 
 export function light(p, i, r = 10, life = 0, col = WARM) { if (life) timed.push({ p: p.clone(), i, r, life, age: 0, col }); else ask(p, i, r, col); }
 function tickLights(dt) {
   for (let i = timed.length; i--;) { const t = timed[i]; t.age += dt; if (t.age > t.life) { timed.splice(i, 1); continue; } const k = 1 - t.age / t.life; ask(t.p, t.i * k * k, t.r, t.col); }
-  const c = camera.position, near = []; for (let k = 0; k < nr; k++) { const q = req[k], d = Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z); if (d > 260) continue; const f = (.80 + .20 * Math.sin(time.t * 23 + q.x) * Math.sin(time.t * 37 + q.z * 3)) * .46 * Math.min(q.i, 120); glow(q.x, q.y, q.z, q.r * 1.25, q.col.r * f, q.col.g * f, q.col.b * f); if (d < 40 && q.i > 3) near.push({ x: q.x, y: q.y, z: q.z, i: q.i }); }
+  const c = camera.position, near = []; for (let k = 0; k < nr; k++) { const q = req[k], d = Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z); if (d > 260) continue; const f = (.80 + .20 * Math.sin(time.t * 23 + q.x) * Math.sin(time.t * 37 + q.z * 3)) * .46 * Math.min(q.i, 900); glow(q.x, q.y, q.z, q.r * 1.25, q.col.r * f, q.col.g * f, q.col.b * f); if (d < 40 && q.i > 3) near.push({ x: q.x, y: q.y, z: q.z, i: q.i }); }
   near.sort((a, b) => b.i - a.i); bright = near.slice(0, 7); nr = 0;
 }
 // ---------- persistent fires (burning ground) ----------
