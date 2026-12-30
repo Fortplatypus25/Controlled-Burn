@@ -6,6 +6,11 @@ const F1 = ['Martha', 'Loretta', 'June', 'Darlene', 'Peggy', 'Wanda', 'Ruth', 'N
 const LAST = ['Miller', 'Kessler', 'Boone', 'Tanner', 'Hollis', 'Whitaker', 'Lindqvist', 'Grady', 'Pruitt', 'Vance', 'Cole', 'Sawyer', 'Hatcher', 'Sutter', 'Pickett', 'Dutton', 'Marsh', 'Crewe', 'Tolliver', 'Beckett', 'Haskell', 'Rudd', 'Stokes', 'Ames', 'Weller', 'Coates', 'Garvey', 'Loomis', 'Nance', 'Yoder'];
 export const nameOf = (woman, r1, r2) => pickBy(woman ? F1 : M1, r1) + ' ' + pickBy(LAST, r2);
 export const L = {
+  chief: ["Get a line on that roof!", "Everybody back! Give us room!", 'Knock it down, boys, knock it down!', "Watch that wall! She's coming down!", 'Hit it at the base!', 'Wet down the next one over!', 'Anybody inside? Anybody?'],
+  water: ["Water's coming!", 'Charge the line!', "I got it, I got it!", 'More pressure!'],
+  done: ["That's got it. Good work, boys.", "She's out. Roll it up.", 'All right. Pack it up.'],
+  weird: ['It just... went out.', "Fire don't do that.", 'Never seen anything like it.'],
+  wet: ['Hey! Get out of the way!', "Son, you're on fire!", 'Hold still!'],
   morning: ["Mornin'.", "Mornin'. Coffee's on at the diner.", 'Good morning to you.', "Up with the chickens, huh?", "Mornin', stranger."],
   day: ['Howdy.', 'Afternoon.', "How're you keepin'?", "Hey there.", "Nice jacket.", "Hot one for October.", "Headin' to the square?"],
   evening: ["Evenin'.", 'Pretty sunset tonight.', "Evenin'. Get home safe.", "Getting dark earlier, ain't it?"],
@@ -72,6 +77,15 @@ export function speak(e, txt, rank = 1, life) {
 const said = new Map(); // nobody repeats what somebody else has just said
 export const tell = (e, kind, rank = 1) => { const l = L[kind]; if (!l) return false; const i0 = Math.random() * l.length | 0; for (let i = 0; i < l.length; i++) { const x = l[(i0 + i) % l.length]; if (time.t - (said.get(x) ?? -99) < 14) continue; if (speak(e, x, rank)) { said.set(x, time.t); return true; } return false; } return false; };
 const v = new V3();
+// ---------- words at the bottom of the picture: the radio, a scene, a thought ----------
+const caps = [];
+/** who may be empty. A new line takes the place of the old one */
+export function caption(who, txt, life = 1.6 + txt.length * .06) { caps.length = 0; caps.push({ who, txt, t: 0, life }); }
+export const hushCaption = () => { caps.length = 0; }, captioned = () => caps[0] || null;
+export function drawCaption(g, dt, S, font, W, H) {
+  const l = caps[0]; if (!l) return; l.t += dt; if (l.t > l.life) { caps.length = 0; return; } const s = clamp(21 * S, 16, 27), top = l.who ? l.who.toUpperCase() : ''; g.save(); g.globalAlpha = clamp(l.t * 5) * clamp((l.life - l.t) * 3); g.textAlign = 'center'; g.lineJoin = 'round'; g.font = `500 ${s}px ${font}`; const max = Math.min(W * .62, 760 * S), rows = ['']; for (const w of l.txt.split(' ')) { const t = rows[rows.length - 1]; if (t && g.measureText(t + ' ' + w).width > max) rows.push(w); else rows[rows.length - 1] = t ? t + ' ' + w : w; }
+  const y0 = H - 58 * S - (rows.length - 1) * s * 1.16; g.strokeStyle = 'rgba(10,6,4,.86)'; g.lineWidth = s * .26; if (top) { g.font = `700 ${s * .66}px ${font}`; g.strokeText(top, W / 2, y0 - s * 1.12); g.fillStyle = '#f0a04a'; g.fillText(top, W / 2, y0 - s * 1.12); } g.font = `500 ${s}px ${font}`; g.fillStyle = '#f4e9d2'; rows.forEach((r, i) => { g.strokeText(r, W / 2, y0 + i * s * 1.16); g.fillText(r, W / 2, y0 + i * s * 1.16); }); g.restore();
+}
 /** the subtitles; proj(world place) gives screen place or null */
 export function drawLines(g, dt, proj, S, font, W, H) {
   for (let i = lines.length; i--;) { const l = lines[i]; l.t += dt; if (l.t > l.life || l.e.dead || l.e.disposed) lines.splice(i, 1); }
