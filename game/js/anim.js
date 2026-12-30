@@ -6,10 +6,10 @@ import { phys, G } from './land.js';
 export const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
 const I = Object.fromEntries(B.map((b, i) => [b, i])), N = B.length, PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
 const Q = THREE.Quaternion, q0 = new Q(), q1 = new Q(), q2 = new Q(), E = new THREE.Euler(0, 0, 0, 'YXZ'), M = new THREE.Matrix4();
-export const mkPose = () => ({ o: new V3(), l: 0, q: Array.from({ length: N }, () => new Q()) });
-export const copyPose = (a, b) => { a.o.copy(b.o); a.l = b.l; for (let i = 0; i < N; i++) a.q[i].copy(b.q[i]); return a; };
+export const mkPose = () => ({ o: new V3(), l: 0, g: 0, q: Array.from({ length: N }, () => new Q()) });
+export const copyPose = (a, b) => { a.o.copy(b.o); a.l = b.l; a.g = b.g || 0; for (let i = 0; i < N; i++) a.q[i].copy(b.q[i]); return a; };
 const UPPER = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-export function blend(a, b, w, upper) { if (w <= 0) return a; if (!upper) { a.o.lerp(b.o, w); a.l = (a.l || 0) + ((b.l || 0) - (a.l || 0)) * w; } for (let i = 0; i < N; i++) if (!upper || UPPER.has(i)) a.q[i].slerp(b.q[i], w); return a; }
+export function blend(a, b, w, upper) { if (w <= 0) return a; if (!upper) { a.o.lerp(b.o, w); a.l = (a.l || 0) + ((b.l || 0) - (a.l || 0)) * w; a.g = (a.g || 0) * (1 - w) + (b.g || 0) * w; } for (let i = 0; i < N; i++) if (!upper || UPPER.has(i)) a.q[i].slerp(b.q[i], w); return a; }
 const eul = (y, p, r) => new Q().setFromEuler(E.set(p, y, r));
 function frame(d, h, td, th) { // rotation taking (td,th) to (d,h)
   const a = new THREE.Matrix4().makeBasis(d, h, new V3().crossVectors(d, h)), b = new THREE.Matrix4().makeBasis(td, th, new V3().crossVectors(td, th)); return new Q().setFromRotationMatrix(a.multiply(b.transpose())); }
@@ -80,12 +80,12 @@ export const S = {
 export const clips = {};
 export async function loadMoves() {
   const b = await (await fetch('assets/people/moves.bin')).arrayBuffer(), L = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, L))), raw = new Int16Array(await new Response(new Blob([new Uint8Array(b, 4 + L)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
-  for (const [name, c] of Object.entries(h.clips)) { const D = new Float32Array(c.n * 84); for (let k = 0; k < 84; k++) { let v = 0; for (let f = 0; f < c.n; f++) { v = (v + raw[c.at + k * c.n + f]) << 16 >> 16; D[f * 84 + k] = v / (k < 4 ? 12000 : 32767); } } clips[name] = { n: c.n, d: c.d, k: c.k, s: c.s, D }; }
+  for (const [name, c] of Object.entries(h.clips)) { const D = new Float32Array(c.n * 84); for (let k = 0; k < 84; k++) { let v = 0; for (let f = 0; f < c.n; f++) { v = (v + raw[c.at + k * c.n + f]) << 16 >> 16; D[f * 84 + k] = v / (k < 4 ? 12000 : 32767); } } clips[name] = { n: c.n, d: c.d, k: c.k, s: c.s, c: c.c, D }; }
 }
 /** pose of a clip at phase 0..1 */
 export function sampleClip(name, ph, out) {
   const c = clips[name], D = c.D, once = c.k === 'once'; ph = once ? clamp(ph) : ((ph % 1) + 1) % 1; const x = ph * (once ? c.n - 1 : c.n), i = Math.min(x | 0, c.n - 1), t = x - i, a = i * 84, b = (once ? Math.min(i + 1, c.n - 1) : (i + 1) % c.n) * 84;
-  out.o.set(D[a] + (D[b] - D[a]) * t, D[a + 1] + (D[b + 1] - D[a + 1]) * t, D[a + 2] + (D[b + 2] - D[a + 2]) * t); out.l = D[a + 3] + (D[b + 3] - D[a + 3]) * t;
+  out.o.set(D[a] + (D[b] - D[a]) * t, D[a + 1] + (D[b + 1] - D[a + 1]) * t, D[a + 2] + (D[b + 2] - D[a + 2]) * t); out.l = D[a + 3] + (D[b + 3] - D[a + 3]) * t; out.g = 0;
   for (let j = 0, p = a + 4, q = b + 4; j < N; j++, p += 4, q += 4) { const s = D[p] * D[q] + D[p + 1] * D[q + 1] + D[p + 2] * D[q + 2] + D[p + 3] * D[q + 3] < 0 ? -t : t, u = 1 - t; out.q[j].set(D[p] * u + D[q] * s, D[p + 1] * u + D[q + 1] * s, D[p + 2] * u + D[q + 2] * s, D[p + 3] * u + D[q + 3] * s).normalize(); }
   return out; }
 export function sampleAct(a, t, out, loop) { if (loop) t %= a.d; const k = a.k; let i = 0; while (i < k.length - 2 && t > k[i + 1][0]) i++; const [t0, p0] = k[i], [t1, p1] = k[i + 1] || k[i]; let u = clamp((t - t0) / Math.max(t1 - t0, 1e-4)); u = u * u * (3 - 2 * u); copyPose(out, p0); return blend(out, p1, u); }

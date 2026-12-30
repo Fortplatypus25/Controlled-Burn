@@ -1,7 +1,7 @@
 // Real-time hair: 200 guide strands solved with position-based dynamics carry about 4,000 strand cards.
 // Light is split the way it is in real hair fibres: a white reflection off the surface (R), light refracted through the strand (TT),
 // light refracted, bounced inside and coloured by pigment (TRT), and soft scattering between neighbouring strands.
-import * as THREE from 'three'; import { V3, clamp, burnable, camera, over, overlay } from './core.js';
+import * as THREE from 'three'; import { V3, clamp, burnable, camera, over, overlay } from './core.js'; import { wind } from './plants.js'; import { gustAt } from './leaves.js';
 let DATA = null, STR = null;
 export async function loadHair() {
   const [b, t] = await Promise.all([fetch('./assets/hair.bin').then(r => { if (!r.ok) throw new Error('hair.bin'); return r.arrayBuffer(); }), new THREE.TextureLoader().loadAsync('assets/hero/strands.webp')]);
@@ -105,14 +105,15 @@ float lk=fract(sin(vLk*12.9898)*43758.5);diffuseColor.rgb=mix(vec3(.027,.0138,.0
   }
   eq(x, y, z) { return Math.sqrt((x / .079) ** 2 + ((y - 1.728) / .104) ** 2 + ((z + .012) / .098) ** 2); }
   detail(dist) { this.geo.setDrawRange(0, Math.floor(this.ni * clamp(1.25 - dist / 14, .4, 1) / 3) * 3); }
-  step(dt, t, gust = 0, up = 0) {
+  /** open: 1 in the open air, 0 under a roof */
+  step(dt, t, gust = 0, up = 0, open = 1) {
     const { p, o, T, len, ell, D } = this, { G, ng, np } = D, n = ng * np, H = this.H.multiplyMatrices(this.head.matrixWorld, this.M0), e = H.elements, hp = _a.setFromMatrixPosition(this.head.matrixWorld);
     for (let i = 0; i < n * 3; i += 3) { const x = G[i], y = G[i + 1], z = G[i + 2]; T[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; T[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; T[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
     const mv = _b.copy(hp).sub(this.last); if (this.cold || mv.length() > 1.5 + 60 * dt) { p.set(T); o.set(T); this.hv.set(0, 0, 0); mv.set(0, 0, 0); this.ac.set(0, 0, 0); this.cold = 0; } this.last.copy(hp);
     for (let i = 0; i < n * 3; i += 3) { p[i] += mv.x; p[i + 1] += mv.y; p[i + 2] += mv.z; o[i] += mv.x; o[i + 1] += mv.y; o[i + 2] += mv.z; }
     // the head's own motion becomes inertia and head wind
-    const v = _c.copy(mv).divideScalar(Math.max(dt, 1e-3)), a = this.ac; a.lerp(_d.copy(v).sub(this.hv).divideScalar(Math.max(dt, 1e-3)), 1 - Math.exp(-30 * dt)); if (a.length() > 45) a.setLength(45); this.hv.copy(v); const sp = v.length(), wk = Math.min(1.7, 21 / Math.max(sp, 1)), fx = -a.x * .55 - v.x * wk + .5, fy = clamp(-a.y * .5 - v.y * wk * .8 + up, -45, 45), fz = -a.z * .55 - v.z * wk + .3, tb = 1.1 + sp * .9 + gust * 9;
-    const S = clamp(Math.ceil(dt * 110), 1, 4) | 0, h = dt / S, dr = Math.exp(-5 * h), nb = this.nb, hi = this.Hi.copy(H).invert().elements;
+    const v = _c.copy(mv).divideScalar(Math.max(dt, 1e-3)), a = this.ac; a.lerp(_d.copy(v).sub(this.hv).divideScalar(Math.max(dt, 1e-3)), 1 - Math.exp(-30 * dt)); if (a.length() > 45) a.setLength(45); this.hv.copy(v); const sp = v.length(), wk = Math.min(1.7, 21 / Math.max(sp, 1)), wn = (.12 + gustAt(hp.x, hp.z)) * 9 * wind.k * open, fx = -a.x * .55 - v.x * wk + wind.x * wn, fy = clamp(-a.y * .5 - v.y * wk * .8 + up, -45, 45), fz = -a.z * .55 - v.z * wk + wind.z * wn, tb = .8 + wn * .16 + sp * .9 + gust * 9;
+    const S = clamp(Math.round(dt * 75), 1, 4) | 0, h = dt / S, dr = Math.exp(-5 * h), nb = this.nb, hi = this.Hi.copy(H).invert().elements;
     for (let s = 0; s < S; s++) {
       for (let g = 0; g < ng; g++) { const ph = g * 1.7, wx = Math.sin(t * 7.3 + ph) + Math.sin(t * 13.1 + ph * 2.3) * .6, wy = Math.sin(t * 9.1 + ph * 1.3) * .6, wz = Math.cos(t * 8.3 + ph * .7) + Math.sin(t * 15.7 + ph) * .5;
         for (let i = 2; i < np; i++) { const j = (g * np + i) * 3, w = i / (np - 1), kg = 1 - Math.exp(-(95 * (1 - w) * (1 - w) + 9) * h), kl = 1 - Math.exp(-46 * h); let x = p[j], y = p[j + 1], z = p[j + 2]; const ox = x, oy = y, oz = z;

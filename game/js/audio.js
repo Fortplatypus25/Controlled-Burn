@@ -1,7 +1,7 @@
 // Sound. Every effect is a real recording (tools/audio renders and packs them) played from where it happens in the world:
 // distance, air, walls in the way, the echo of these streets, slow motion, and an orchestral score that follows the fight.
 import { camera, rand, clamp, lerp, damp, V3, time } from './core.js';
-import { game } from './state.js';
+import { game, foes } from './state.js';
 import { has } from './skills.js';
 export const vol = { v: .7, music: .7, head: false };
 const DIR = './assets/snd/', RATE = 48000, db = x => 10 ** (x / 20), level = v => clamp(v) ** 1.5, LOW = db(-3); // music sits under the fight
@@ -127,14 +127,14 @@ export const music = {
   clear(next) { M.mode = 'gap'; if (!ac) return; now = ac.currentTime; layersOff(.9); if (!next) cue('win', { t: .12 }); }, dead() { M.mode = 'dead'; if (!ac) return; now = ac.currentTime; layersOff(.6); cue('dead', { t: .05 }); },
 };
 function score(dt) {
-  if (!buf.music) return; if (!M.mode) M.mode = game.mode === 'title' ? 'title' : game.mode === 'fight' ? 'gap' : 'calm'; const fight = M.mode === 'fight', play_ = fight || M.mode === 'title' || M.mode === 'calm'; if (play_ && !M.on) layers(); if (!M.on) return; const E = game.enemies.filter(e => !e.dead), P = game.player, L = M.lv, tg = { strings: M.mode === 'title' ? .9 : 1, pulse: 0, drums: 0, brass: 0 };
+  if (!buf.music) return; if (!M.mode) M.mode = game.mode === 'title' ? 'title' : game.mode === 'fight' ? 'gap' : 'calm'; const fight = M.mode === 'fight', play_ = fight || M.mode === 'title' || M.mode === 'calm'; if (play_ && !M.on) layers(); if (!M.on) return; const E = foes(), P = game.player, L = M.lv, tg = { strings: M.mode === 'title' ? .9 : 1, pulse: 0, drums: 0, brass: 0 };
   if (fight) { tg.pulse = 1; tg.drums = .85; const bar = Math.floor((now + .08 - M.t0) / BAR); if (bar !== M.bar) { M.bar = bar; if (bar % 2 === 0) { const heat = E.length / 9 + game.wave / 14 + (E.some(e => e.kind === 'boss') ? .6 : 0) + (P.hp < 35 ? .2 : 0) + Math.min(game.combo, 40) / 90; M.brass = heat > (M.brass ? .42 : .55) ? clamp(.65 + heat * .3) : 0; } } tg.brass = M.brass; tg.drums = .85 + .15 * (M.brass > 0); } else if (M.mode === 'calm') tg.pulse = E.length ? .55 : 0;
   for (const n in L) { const w = tg[n]; if (Math.abs(w - L[n]) < .002) continue; L[n] = damp(L[n], w, w > L[n] ? n === 'brass' ? 9 : M.mode === 'title' ? .9 : 1.8 : 1.1, dt); if (Math.abs(w - L[n]) < .004) L[n] = w; to(M.on[n].g.gain, M.on[n].base * L[n], .04); }
 }
 // ---------- footsteps, from the animation itself ----------
 // where in the stride each foot lands (measured from the animations): the hero strolling, the hero running, the Wardens
-const DOWN = { slow: [.262, .754], run: [.32, .806], foe: [.35, .835] };
-function steps(o, hs, f) { const a = o.ph1 ?? o.ph, b = o.ph, k = clamp((hs - 1.4) / 3); o.ph1 = b; if (b - a > .5 || b <= a) return; for (let i = 0; i < 2; i++) { const c = o === game.player ? lerp(DOWN.slow[i], DOWN.run[i], k) : DOWN.foe[i]; if (Math.floor(b - c) > Math.floor(a - c) && now - (o.stp || 0) > .11) { o.stp = now; f(i); } } }
+const DOWN = { slow: [.04, .54], run: [.10, .60] };
+function steps(o, hs, f) { const a = o.ph1 ?? o.ph, b = o.ph, k = clamp((hs - 1.4) / 3); o.ph1 = b; if (b - a > .5 || b <= a) return; for (let i = 0; i < 2; i++) { const c = lerp(DOWN.slow[i], DOWN.run[i], k); if (Math.floor(b - c) > Math.floor(a - c) && now - (o.stp || 0) > .11) { o.stp = now; f(i); } } }
 
 // ---------- once a frame ----------
 /** dt in real seconds */
@@ -151,7 +151,7 @@ export function tickAudio(dt, isPaused) {
     hold('slide', on && st === 'slide' ? clamp(P.ss / 15) : 0, .85 + clamp((P.ss || 0) / 27) * .25, .03, .1); hold('absorb', on && P.draining ? 1 : 0, 1, .15, .15); hold('charge', ch > .25 && has('charge') ? ch : 0, .8 + ch * .35, .06, .04); hold('bodyfire', on && (st === 'wall' || (P.sprint && P.ground && hs > 8)) ? .45 : 0, 1.15, .1, .15, 'foley');
     hold('wind', on ? clamp((sp - 9) / 32) ** 1.2 * (st === 'dive' ? 1.2 : 1) + clamp((ear.p.y - 10) / 45) * .14 : .02, .8 + clamp(sp / 48) * .5, .12, .2, 'amb', 0); hold('heart', weak > 0 ? .55 + .45 * weak : 0, 1 + weak * .35, .1, .2, 'foley', 0);
     if (on && ((P.ground && st === 'move') || st === 'wall') && hs + (st === 'wall' ? 9 : 0) > .5) steps(P, hs, i => { play('foot', { f: P, y: .1, g: clamp((hs - 2) / 8) * 5 - 1.5 + (st === 'wall' ? 2 : 0), r: st === 'wall' ? 1.08 : 1, bus: 'foley', w: .8 }); if (Math.random() < .35) play('cloth', { f: P, g: -3 + clamp(hs / 13) * 4, bus: 'foley', w: .2 }); }); else P.ph1 = P.ph;
-    for (const e of game.enemies) { if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = Math.hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { play(e.k.armor ? 'bigstep' : 'walk', { f: e, y: .1, g: clamp((s - 1.5) / 4) * 4, bus: 'foley' }); if (Math.random() < .3) play('gear', { f: e, g: 1, bus: 'foley', w: .3 }); }); }
+    for (const e of game.enemies) { if (e.car || e.beast) continue; if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = Math.hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { play(e.k.armor ? 'bigstep' : 'walk', { f: e, y: .1, g: clamp((s - 1.5) / 4) * 4, bus: 'foley' }); if (Math.random() < .25) play('cloth', { f: e, g: -2, bus: 'foley', w: .2 }); }); }
     if (on && P.ult >= 100 && (B.ult ?? 100) < 100) play('ready', { f: P }); B.ult = P.ult; fires(); city(dt);
   }
   score(dt); tickVoices(dt);
@@ -166,7 +166,7 @@ const push = x => { if (awake()) { now = ac.currentTime; duck(x, .05, .3); } };
 export const sfx = {
   // the hero's body
   swing(P, m) { const ok = () => P.mv === m && P.st === 'atk'; m.h.forEach((h, i) => { if (!h[3]) return; const big = m.heavy && i === m.h.length - 1; play(big ? 'heavyfist' : 'fist', { f: P, at: h[0], ok, g: i && !big ? -2 : 0 }); if (!i || big) play(big ? 'bigswing' : 'swing', { f: P, at: h[0], ok, g: big ? -3 : -2 }); }); play('cloth', { f: P, g: 3, bus: 'foley', w: .2 }); },
-  blow(e, m) { const p = C(e.mid); if (m.heavy) { play('smash', { p }); play('lashhit', { p, g: -9, r: .85 }); push(3); } else play('punch', { p }); play('fist', { p, g: m.heavy ? 2 : -4, r: .88 }); play('gear', { p, g: 7 }); if (m.heavy) settle(p, 2, 1); },
+  blow(e, m) { const p = C(e.mid); if (m.heavy) { play('smash', { p }); play('lashhit', { p, g: -9, r: .85 }); push(3); } else play('punch', { p }); play('fist', { p, g: m.heavy ? 2 : -4, r: .88 }); play('cloth', { p, g: 7 }); if (m.heavy) settle(p, 2, 1); },
   land(P, v) { if (v > 13) { play('landhard', { f: P, y: .1, g: clamp((v - 13) / 20) * 5 }); push(3); } else if (v > 3) play('land', { f: P, y: .1, g: clamp((v - 3) / 10) * 6 - 3, bus: 'foley' }); play('cloth', { f: P, g: 2, bus: 'foley', w: .2 }); }, jump(P) { play('foot', { f: P, y: .1, g: 5, r: 1.1, bus: 'foley' }); play('cloth', { f: P, g: 5, bus: 'foley', w: .2 }); },
   dodge(P) { play('dash', { f: P }); play('cloth', { f: P, g: 6, bus: 'foley', w: .2 }); }, perfect(P) { play('slow', { bus: 'ui', g: -4 }); play('stepout', { f: P, g: 4, r: .7 }); }, hurt(P, n = 10) { play('hurt', { f: P, g: clamp(n / 25) * 5 - 3 }); play('cloth', { f: P, g: 4, bus: 'foley', w: .2 }); if (n > 18) shock(P.p, .5); }, empty(P) { P ? play('deadlighter', { f: P, g: 4 }) : play('deadlighter', { bus: 'ui', g: 2 }); },
   // fire
@@ -179,7 +179,7 @@ export const sfx = {
   // flight and steps through fire
   dive(P) { play('dash', { f: P, r: .75, g: 2 }); play('bigswing', { f: P, g: 2, r: .8 }); }, wingsOpen(P) { play('wingopen', { f: P }); }, wingsShut(P) { play('swing', { f: P, r: .7, g: 2 }); play('cloth', { f: P, g: 4, bus: 'foley', w: .2 }); }, beat(P) { play('wingbeat', { f: P }); }, stepOut(P) { play('stepout', { p: C(P.mid) }); }, stepIn(P) { play('stepin', { p: C(P.mid) }); play('foot', { f: P, y: .1, g: 5, bus: 'foley' }); }, slide(P) { play('dash', { f: P, y: .2, r: .85, g: 1 }); play('land', { f: P, y: .1, g: 3, bus: 'foley' }); },
   // the Wardens
-  clang(p) { play('clang', { p }); }, windup(e, t, big) { const ok = () => e.st === 'wind' && !e.dead; play('gear', { f: e, g: 8 }); if (big) play('bigstep', { f: e, y: .1, g: 4 }); play(big ? 'bigswing' : 'swing', { f: e, at: t, ok, g: big ? 4 : 5, r: big ? .8 : .92 }); }, aim(e) { play('bolt', { f: e, g: 3 }); }, drop(p, g = 0) { play('drop', { p, g }); },
+  clang(p) { play('clang', { p }); }, windup(e, t, big) { const ok = () => e.st === 'wind' && !e.dead; play('cloth', { f: e, g: 8 }); if (big) play('bigstep', { f: e, y: .1, g: 4 }); play(big ? 'bigswing' : 'swing', { f: e, at: t, ok, g: big ? 4 : 5, r: big ? .8 : .92 }); }, aim(e) { play('bolt', { f: e, g: 3 }); }, drop(p, g = 0) { play('drop', { p, g }); },
   gun(p, q, hit, wall) { play('shot', { p }); play('casing', { p: near(p, .8), t: rand(.35, .6), g: 2 }); if (hit) return; const d = q2.copy(q).sub(p), l = d.length(); d.divideScalar(l); const along = clamp(q.clone().copy(ear.p).sub(p).dot(d), 0, l), by = p.clone().addScaledVector(d, along); if (by.distanceTo(ear.p) < 6) play('bullet', { p: by }); if (wall) { play('chip', { p: C(q), g: 5 }); if (Math.random() < .3) play('ricochet', { p: C(q) }); } },
   // things
   knock(kind, p, v) { play(kind === 'crate' ? 'wood' : 'drum', { p, g: size(clamp(v, .12, 1.2)) + 2 }); }, crack(p) { play('smashwood', { p }); settle(p, 2, 1); }, burstBarrel(p) { play('drum', { p, g: 5, r: .8 }); play('shrapnel', { p, t: .06 }); }, bounce(p) { play('chip', { p, g: 5, r: .8 }); },
