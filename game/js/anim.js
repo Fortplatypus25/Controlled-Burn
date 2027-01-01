@@ -118,6 +118,8 @@ export class Rig {
     this.toes.forEach((t, i) => t.o.quaternion.copy(t.hq).multiply(q0.setFromAxisAngle(XX, -this.toe[i])).multiply(t.q));
   }
   at(n, out) { return out.setFromMatrixPosition(this.b[I[n]].matrixWorld); }
+  /** where a thing sits in his hand: the middle of the closed palm, turned like the hand */
+  hand(right, out) { this.pal ||= [0, 1].map(s => this.fing.find(f => f.n === 2 && f.sd === s).o[0]); q0.copy(this.root.quaternion).multiply(this.p.q[right ? 13 : 9]); fv[0].setFromMatrixPosition(this.b[right ? 13 : 9].matrixWorld).lerp(fv[1].setFromMatrixPosition(this.pal[right ? 1 : 0].matrixWorld), .82).add(fv[1].set(0, -.028 * this.root.scale.x, 0).applyQuaternion(q0)); return out.compose(fv[0], q0, fv[1].setScalar(1)); }
 }
 // ---------- ragdoll ----------
 const PARTS = [['Hips', 'Spine1', .15, 9, null], ['Spine1', 'Neck', .17, 11, 'Hips'], ['Head', null, .13, 4, 'Spine1'], ['LeftArm', 'LeftForeArm', .07, 2.2, 'Spine1'], ['LeftForeArm', 'LeftHand', .06, 1.6, 'LeftArm'], ['RightArm', 'RightForeArm', .07, 2.2, 'Spine1'], ['RightForeArm', 'RightHand', .06, 1.6, 'RightArm'], ['LeftUpLeg', 'LeftLeg', .09, 5, 'Hips'], ['LeftLeg', 'LeftFoot', .075, 3.5, 'LeftUpLeg'], ['RightUpLeg', 'RightLeg', .09, 5, 'Hips'], ['RightLeg', 'RightFoot', .075, 3.5, 'RightUpLeg']];

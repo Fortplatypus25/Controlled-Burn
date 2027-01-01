@@ -113,6 +113,7 @@ export function adopt(e, m = 'watch', o = {}) {
 function stream(P) {
   const lim = (LIMIT[quality.level] || 24), cam = camera.position; let n = folk.size;
   for (const e of folk) { if (e.dead || e.disposed) continue; const s = e.spot, d = hypot(e.p.x - P.x, e.p.z - P.z), stay = s.i < 0 ? d < 130 : d < 135 && (active(s) || e.m !== 'calm'); if (!stay && unseen(e.p.x, e.p.y, e.p.z) || d > 175) leave(e); }
+  for (const S of world.shops) { const s = S.spot, d = hypot(s.x - P.x, s.z - P.z); if (d < 54 && !live.has(s) && active(s) && (fresh || d > 15 || unseen(s.x, s.y, s.z, 14))) return born(s); } // nobody finds an open shop without somebody behind the counter
   if (n >= lim) return; let best = null, bd = 1e9;
   for (const s of spots) { const dx = s.x - P.x, dz = s.z - P.z, d = dx * dx + dz * dz, R = s.inn ? 46 : 108; if (d > R * R || d >= bd || live.has(s) || !active(s)) continue; if (!fresh && !(s.inn ? d > 15 * 15 || unseen(s.x, s.y ?? P.y, s.z, 14) : unseen(s.x, s.y ?? heightAt(s.x, s.z), s.z))) continue; best = s; bd = d; }
   const near = abs(P.x) < 330 && abs(P.z) < 190, h = day.h, want = !near ? 0 : Math.round((h > 7 && h < 18.5 ? 9 : h > 6 && h < 21.5 ? 6 : 1.6) * (lim / 24)); if (walkers < want && (walkers < want * .5 || !best || bd > 1600)) { const w = walkStart(P); if (w) return born(walker, w); }
@@ -203,7 +204,7 @@ function draw(e) { if (e.foe || e.dead) return; if (e.st === 'fixed') getUp(e); 
 
 // ---------- harm and the law ----------
 function hurt(o, dmg) { const e = this, P = game.player; if (e.st === 'fixed') getUp(e); e.fear = max(e.fear, 1.4); e.hurtBy = 1; (e.wp ||= new V3()).copy(P.p); e.why = { k: 'power', who: P, p: P.p }; if (e.brain === live1) { tell(e, 'hurt', 2); if (e.k.gun) { crime(e.p, 1); draw(e); return; } if (e.tem === 'bold' && e.hp > 12) brave(e); else { mode(e, 'run'); escape(e); e.et = .9; } } if (!o?.by || o.by === P) crime(e.p, .5); }
-function died(o) { const e = this; e.gone0 = 1; if (e.spot.i >= 0) gone.set(e.spot, day.count); alarm(e.p, 30, 'body', .7, e, 2); if (o?.by && o.by !== game.player) return; game.honor = max(-100, (game.honor || 0) - 9); crime(e.p, 2); }
+function died(o) { const e = this; if (e.bad1) { game.onKill?.(Object.assign(e, { foe: true })); return; } e.gone0 = 1; if (e.spot.i >= 0) gone.set(e.spot, day.count); alarm(e.p, 30, 'body', .7, e, 2); if (o?.by && o.by !== game.player) return; game.honor = max(-100, (game.honor || 0) - 9); crime(e.p, 2); }
 /** the player harmed somebody: whoever sees it tells the sheriff */
 export function crime(p, k) { let seen = 0; for (const e of folk) if (!e.dead && e.p.distanceTo(p) < 55) seen++; if (!seen) return; const was = law.lvl; law.v = (law.v || 0) + k; law.lvl = law.v > 7 ? 3 : law.v > 2.4 ? 2 : 1; law.t = 38 + 16 * law.lvl; if (!was) say('Wanted', 'The sheriff is after you'); for (const e of folk) if (!e.dead && e.k.gun && !e.foe && e.p.distanceTo(game.player.p) < 75) draw(e); }
 function tickLaw(dt) { if (law.lvl <= 0) return; const P = game.player; law.t -= dt; for (const e of folk) if (e.k.gun && !e.dead) { const d = e.p.distanceTo(P.p); if (!e.foe && d < 42) draw(e); if (e.foe && d < 30) law.t = max(law.t, 14); } if (law.t <= 0) { law.lvl = 0; law.v = 0; say('Lost them', 'Nobody is looking for you any more'); } }

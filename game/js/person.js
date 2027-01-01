@@ -46,6 +46,8 @@ const HM = {}; { const mk = (x, y, z, p = [0, 0, 0]) => new THREE.Matrix4().make
   for (const s of [1, -1]) { // s: 1 left hand (fingers towards +x), -1 right hand. In the hand: x along the arm, y the back of the hand, z the thumb's side
     const y = X(s * .22, 0, 1), x = X(0, -1, 0), z = new V3().crossVectors(x, y); HM['rod' + s] = mk(x, y, z); HM['gun' + s] = mk(X(0, -s, 0), X(0, 0, 1), X(s, 0, 0)); HM['up' + s] = mk(X(0, -1, 0), X(s * .1, 0, 1), new V3().crossVectors(X(0, -1, 0), X(s * .1, 0, 1)), [s * .01, -.012, 0]);
     HM['ear' + s] = mk(X(0, -1, 0), X(-s * .2, 0, 1), new V3().crossVectors(X(0, -1, 0), X(-s * .2, 0, 1)), [0, -.02, 0]); HM['tip' + s] = mk(X(0, 0, 1), X(s, .5, .2), new V3().crossVectors(X(0, 0, 1), X(s, .5, .2)).normalize(), [s * .075, .010, .018]); HM['flat' + s] = mk(X(0, 0, 1), X(s, 0, 0), X(0, s, 0), [s * .06, -.03, 0]); HM['page' + s] = mk(X(0, 0, s), X(s, 0, 0), X(0, 1, 0), [s * .1, -.02, .2]); } }
+// how far above its foot a thing is held
+const GRIP = { it_beer: .075, it_bar: .03, it_jerky: .04, it_taffy: .035, it_bread: .03, it_matches: .035, it_donut: .03, it_apple: .035 };
 export class Tool {
   constructor(name, right = true) { const h = HOLD[name] || (name.startsWith('it_') ? ['up'] : ['dn']); this.name = name; this.right = right; this.how = h[0]; this.g = h[1] || 0; this.it = place(name, 0, -900, 0, 0, { solid: 0, wear: rand(.3, .8), seed: Math.random() }); this.pos = new V3(); this.q = new Q(); this.off = false; this.M = new THREE.Matrix4(); }
   /** aim: a place the gun points at */
@@ -56,7 +58,7 @@ export class Tool {
         c.set(0, 0, 1).applyQuaternion(q1); const f = d.set(0, 0, 1).applyQuaternion(B.root.quaternion), y = q2.setFromAxisAngle(UP, 0); void y; const an = atan2(f.x, f.z) - atan2(c.x, c.z); this.q.copy(q1).multiply(q2.setFromAxisAngle(UP, an)); }
       else { if (aim) d.copy(aim).sub(a); else d.copy(b).sub(a); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); this.pos.copy(this.name === 'g_nozzle' ? b : a); this.point(d.normalize()); } } // the front hand holds the nozzle, the other one the hose behind it
     else if (how === 'gun' && aim) { B.hand(R, m1); this.pos.setFromMatrixPosition(m1); this.point(d.copy(aim).sub(this.pos).normalize()); }
-    else { B.hand(R, m1); if (how === 'dn') { this.pos.setFromMatrixPosition(m1); this.q.copy(B.root.quaternion).multiply(q1.setFromAxisAngle(UP, 1.45)); if (this.g) this.pos.y -= this.g * s; } else { m2.multiplyMatrices(m1, HM[(how === 'two' ? 'rod' : how) + hs]); m2.decompose(this.pos, this.q, c); if (how === 'rod') this.pos.addScaledVector(d.set(0, 1, 0).applyQuaternion(this.q), -this.g * s); } }
+    else { B.hand(R, m1); if (how === 'dn') { this.pos.setFromMatrixPosition(m1); this.q.copy(B.root.quaternion).multiply(q1.setFromAxisAngle(UP, 1.45)); if (this.g) this.pos.y -= this.g * s; } else { m2.multiplyMatrices(m1, HM[(how === 'two' ? 'rod' : how) + hs]); m2.decompose(this.pos, this.q, c); if (how === 'rod') this.pos.addScaledVector(d.set(0, 1, 0).applyQuaternion(this.q), -this.g * s); else if (how === 'up') this.pos.addScaledVector(d.set(0, 1, 0).applyQuaternion(this.q), -(this.low ??= GRIP[this.name] ?? .4 * (this.it.m.bb?.[4] ?? .1)) * s); } }
     this.M.compose(this.pos, this.q, c.setScalar(s)); moveInst(this.it, this.M);
   }
   point(dir) { b.crossVectors(UP, dir).normalize(); c.crossVectors(dir, b); m1.makeBasis(b, c, dir); this.q.setFromRotationMatrix(m1); }

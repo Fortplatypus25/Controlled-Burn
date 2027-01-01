@@ -9,7 +9,7 @@ export const DEF = {
   key: { fwd: ['KeyW'], lft: ['KeyA'], rev: ['KeyS'], rgt: ['KeyD'], jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], dodge: ['KeyQ'], slide: ['KeyC'], step: ['KeyE'], geyser: ['KeyX'], wings: ['KeyB'], fly: ['KeyV'], light: ['Mouse0'], heavy: ['KeyR'], lash: ['KeyT'], shoot: ['Mouse2'], flame: ['KeyF'], grenade: ['KeyG'], drain: ['KeyZ'], ult: ['Digit1'], use: ['KeyH'], bag: ['KeyI'], map: ['KeyM'], item: ['KeyJ'], tree: ['Tab'], pause: ['KeyP'] },
   pad: { jump: 'A', sprint: 'L3', dodge: 'B', slide: '+B', step: 'R3', geyser: '+A', wings: 'LT', fly: 'RB', light: 'X', heavy: 'Y', lash: '+X', shoot: 'RT', flame: '+RT', grenade: '+Y', drain: 'DOWN', ult: 'UP', use: 'RIGHT', bag: 'LEFT', map: '+RIGHT', item: '+LEFT', tree: 'VIEW', pause: 'MENU' },
   mod: 'LB', swap: false, device: 'auto', names: 'auto' };
-const MENU = { key: { Escape: 'pause', KeyP: 'pause', Tab: 'tree', Enter: 'ok', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }, pad: { A: 'ok', B: 'back', VIEW: 'tree', PAD: 'tree', MENU: 'pause', UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right' } };
+const MENU = { key: { Escape: 'pause', KeyP: 'pause', Tab: 'tree', Enter: 'ok', Backspace: 'back', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }, pad: { A: 'ok', B: 'back', X: 'alt', VIEW: 'tree', PAD: 'tree', MENU: 'pause', UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right' } };
 export const ACTIONS = [...new Set([...Object.keys(DEF.pad), ...Object.values(MENU.key), ...Object.values(MENU.pad)])];
 const copy = o => JSON.parse(JSON.stringify(o)), STORE = 'burn.controls';
 export const binds = copy(DEF); let layouts = {}, keyMap = {}, padMap = {}; // layouts: how each controller that was set up by hand reports its buttons
@@ -43,7 +43,7 @@ let layoutMap = null; try { navigator.keyboard?.getLayoutMap?.().then(m => { lay
 export function keyName(c) { if (KN[c] && !/^(Minus|Equal|Bracket|Semi|Quote|Back[qs]|Comma|Period|Slash|Intl)/.test(c) || c === 'Backspace') return KN[c]; const m = layoutMap?.get(c); return m ? m.toUpperCase() : KN[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num '); }
 export function label(a, dev) {
   const pad = dev ? dev !== 'kb' : inp.pad, fam = dev && pad ? dev : inp.family;
-  if (pad) return a === 'move' || a === 'look' ? (a === 'move') !== binds.swap ? 'Left stick' : 'Right stick' : a === 'ok' ? padName('A', fam) : a === 'back' ? padName('B', fam) : a === 'mod' ? padName(binds.mod, fam) : binds.pad[a] ? padName(binds.pad[a], fam) : a;
+  if (pad) return a === 'move' || a === 'look' ? (a === 'move') !== binds.swap ? 'Left stick' : 'Right stick' : a === 'ok' ? padName('A', fam) : a === 'back' ? padName('B', fam) : a === 'alt' ? padName('X', fam) : a === 'mod' ? padName(binds.mod, fam) : binds.pad[a] ? padName(binds.pad[a], fam) : a;
   if (a === 'move') { const k = ['fwd', 'lft', 'rev', 'rgt'].map(x => keyName(binds.key[x][0])); return k.join(k.every(q => q.length < 2) ? '' : ', '); }
   return a === 'look' ? 'Mouse' : a === 'ok' ? 'Enter' : a === 'back' || a === 'pause' ? 'Esc' : binds.key[a] ? keyName(binds.key[a][0]) : a;
 }
@@ -143,7 +143,7 @@ export function pollInput(dt) {
   if (force === 'kb' || !cur) inp.pad = false; else if (force === 'pad' || cur.hit || cur.push) { if (taps.size && (cur.hit || cur.push)) echoed(); inp.pad = true; keys.clear(); taps.clear(); dx = dy = drift = 0; } else if (taps.size || drift >= 60) { inp.pad = false; drift = 0; }
   drift = Math.max(0, drift - 90 * dt); const down = new Set(), hold = (id, act) => { down.add(id); if (!latch.has(id)) latch.set(id, act || null); };
   if (!inp.pad) {
-    for (const c of new Set([...keys, ...taps])) hold('k' + c, open ? MENU.key[c] || (/^(bag|map)$/.test(keyMap[c]) ? keyMap[c] : null) : keyMap[c]); // a tap shorter than a frame still counts
+    for (const c of new Set([...keys, ...taps])) hold('k' + c, open ? MENU.key[c] || (/^(bag|map|item)$/.test(keyMap[c]) ? keyMap[c] : null) : keyMap[c]); // a tap shorter than a frame still counts
     const d = a => binds.key[a].some(c => keys.has(c)) ? 1 : 0, x = d('rgt') - d('lft'), y = d('fwd') - d('rev'), l = Math.hypot(x, y); if (l) { inp.lx = x / l; inp.ly = y / l; } if (inp.drive) { inp.lx = x; inp.gas = d('fwd'); inp.brake = d('rev'); }
     inp.mx = dx * .0022 * inp.sens; inp.my = dy * .0022 * inp.sens;
   } else {

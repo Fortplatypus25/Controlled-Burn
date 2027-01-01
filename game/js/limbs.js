@@ -17,7 +17,7 @@ export function alignArm(s, sh, el, wr, mid, ix, li, out) {
   const t0 = new V3().crossVectors(h2, d2).normalize(), md = new V3().crossVectors(t0, d2).multiplyScalar(-s), k2 = k.clone().addScaledVector(d2, -k.dot(d2)).normalize(); return atan2(k2.dot(md), k2.dot(t0)); }
 /** lengths and joints of a body in its T-pose. J: 20 joints as [x, y, z]; Al: what turns each rest bone into the T-pose */
 export function geo(J, Al) { const off = J.slice(0, N).map((j, i) => i ? new V3(j[0] - J[PAR[i]][0], j[1] - J[PAR[i]][1], j[2] - J[PAR[i]][2]).applyQuaternion(Al[PAR[i]]) : new V3()); return { off, hip: new V3(...J[0]), th: off[15].length(), sn: off[16].length(), rho: .5, ank: (J[16][1] + J[19][1]) / 2, az: (J[16][2] + J[19][2]) / 2, ua: off[8].length(), fa: off[9].length() }; }
-const joint = (g, P, i, o) => { o.copy(g.hip).addScaledVector(P.o, g.hip.y); const c = []; for (let k = i; k > 0; k = PAR[k]) c.push(k); for (let j = c.length; j--;) o.add(D.copy(g.off[c[j]]).applyQuaternion(P.q[PAR[c[j]]])); return o; };
+export const joint = (g, P, i, o) => { o.copy(g.hip).addScaledVector(P.o, g.hip.y); const c = []; for (let k = i; k > 0; k = PAR[k]) c.push(k); for (let j = c.length; j--;) o.add(D.copy(g.off[c[j]]).applyQuaternion(P.q[PAR[c[j]]])); return o; };
 
 // ---------- standing ----------
 /** ways to hold the arms: elbow out, upper arm forward, bend of the elbow; or a place for the wrist w [out, up, forward] from the middle of the hips, h where the fingers point, z the thumb's side, e the elbow, f how far the hand is closed */

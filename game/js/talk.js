@@ -19,6 +19,7 @@ export const L = {
   bad: ['Stay away from me.', "I know what you did.", "You've got some nerve showing up here.", "The sheriff's looking for you."],
   work: ["Can't stop, this won't do itself.", 'Busy day.', 'Almost done here.', "If you're lookin' for work, grab a rake."],
   clerk: ['Afternoon. Holler if you need anything.', 'Come on in, look around.', 'What can I get you?', 'We just restocked. Take your time.', 'Cash only, hon. Machine is broke.'],
+  sold: ['There you go.', 'Thank you kindly.', 'That be all for you?', 'Good choice. We sell a lot of those.', 'Come back and see us.', 'Need a bag for that?'],
   waitress: ['Sit anywhere you like, hon.', "Pie's fresh. Apple today.", 'Coffee? Just made a pot.', 'Be right with you, sugar.'],
   bar: ['What are you having?', 'No trouble in here, alright?', 'First one is on the house if you fix that jukebox.'],
   bump: ['Hey, watch it!', 'Easy there!', 'Whoa now.', "Where's the fire?"],
