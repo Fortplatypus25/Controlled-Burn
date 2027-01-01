@@ -25,7 +25,7 @@ export const carry = {
   /** what he ate or struck does not work all at once */
   digest(dt) { if (this.mend > 0) { const q = min(this.mend, dt * 48); this.mend -= q; this.hp = min(this.maxHp, this.hp + q); } if (this.stoke > 0) { const q = min(this.stoke, dt * 70); this.stoke -= q; this.heat = min(100, this.heat + q); } },
   tickItem(dt, fight) {
-    this.digest(dt);
+    
     const u = this.eat, ok = !this.car && !this.rag && !this.dead && this.st === 'move' && !this.act && !this.flaming && !this.aiming && !(this.charge > .1) && !this.draining && !this.fly && this.gone < .1;
     if (u) { u.t += dt; if (!ok) this.eat = null; else { while (u.n < u.U.at.length && u.t > u.U.at[u.n]) { if (!u.n++) { take(u.id); bag.held ||= count(u.id) ? u.id : null; } const T = ITEMS[u.id], f = 1 / u.U.at.length; this.mend = (this.mend || 0) + (T.hp || 0) * f; this.stoke = (this.stoke || 0) + (T.heat || 0) * f; this.partOf(u); } if (u.t > u.U.d) { this.eat = null; if (count(u.id)) bag.held = u.id; } } }
     if (u?.how === 'strike' && this.eat) { const t = u.t; if (t > .40 && !u.lit) { u.lit = 1; sfx.match?.(this); } if (t > .44 && t < 1.15) { this.hand(0, a); fx.flame(a, b.set(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)).add(this.v), rand(.18, .34), .3, 1.3); if (Math.random() < dt * 30) fx.sparks(a, 2, 1.5); light(a, 7, 6); if (t > .62) { c.copy(this.mid).setY(this.p.y + 1.35); for (let i = 0; i < 2; i++) { b.copy(c).sub(a).multiplyScalar(rand(2.4, 4)).add(this.v); fx.puff(a, b, rand(.16, .3), .26, 1.2); } } } }
