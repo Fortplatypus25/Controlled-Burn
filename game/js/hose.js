@@ -1,7 +1,8 @@
 // A fire hose: the line that lies on the ground where its man has walked, and the water that leaves the nozzle, bends in the air and breaks into spray.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp, rand, scene, camera, time, noiseTex, shared } from './core.js'; import { groundAt } from './land.js'; import { fx } from './fx.js';
-const { sin, cos, max, min, hypot, sqrt, PI } = Math, a = new V3(), b = new V3(), c = new V3(), t0 = new V3(), n0 = new V3(), up = new V3(0, 1, 0), RINGS = 110, SIDES = 7, R = .028;
+const { sin, cos, max, min, sqrt, PI } = Math, a = new V3(), b = new V3(), c = new V3(), t0 = new V3(), n0 = new V3(), up = new V3(0, 1, 0), RINGS = 110, SIDES = 7, R = .028;
 let lineMat = null;
 export class Hose {
   constructor(from) { // from: the coupling on the truck

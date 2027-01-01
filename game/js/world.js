@@ -1,11 +1,12 @@
 // Loose things and wreckage. Trash cans, crates, mailboxes, cones and chairs stand still until something hits them; then the physics engine takes over.
 // Wood burns through and falls apart, tanks of gas blow up. Far behind the player everything is quietly put back where it stood.
+import { hypot } from './num.js';
 import * as THREE from 'three'; import * as CANNON from 'cannon-es';
 import { scene, V3, rand, clamp, time } from './core.js';
 import { fx, light, scorch, groundFire } from './fx.js'; import { sfx } from './audio.js'; import { game } from './state.js';
 import { moveInst, burnInst } from './kit.js'; import { world } from './place.js'; import { stir } from './leaves.js'; import { scare } from './birds.js'; import { pushStems } from './plants.js';
 import { phys, G, heightAt, groundAt, addSolid, delSolid, moveSolid, boxSolid, streamBodies, raycast } from './land.js';
-const { sin, cos, hypot, abs, max, min } = Math, UP = new V3(0, 1, 0);
+const { sin, cos, abs, max, min } = Math, UP = new V3(0, 1, 0);
 // ---------- what things are made of: kilograms, how much they take, stuff, and how hard they must be hit to come loose (change of speed in m/s) ----------
 const FUEL = { wood: 1, straw: 1.6, plast: .7, cloth: .8, rubber: 1.6, veg: .1 }, K = (kg, hp, stuff, hold = 0) => ({ kg, hp, stuff, hold, fuel: FUEL[stuff] || 0 });
 const KINDS = { s_bin: K(9, 60, 'metal'), s_bin_old: K(9, 60, 'metal'), crates: K(34, 24, 'wood'), barrel: K(22, 34, 'metal'), pallets: K(46, 34, 'wood'), tyres: K(38, 99, 'rubber'), lawnchairs: K(6, 16, 'plast'), bbq: K(18, 40, 'metal'), barrow: K(16, 60, 'metal'), cart: K(18, 60, 'metal'), newsbox: K(28, 60, 'metal', 2),

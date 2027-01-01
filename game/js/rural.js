@@ -1,9 +1,10 @@
 // What the countryside sounds like, and when: gusts in the crops and the leaves, birds by the hour with a chorus at dawn, crickets and frogs after dark, a rooster,
 // dogs, the church clock, creaking wind pumps, chimes on porches, a radio in the diner, and far away a train or a coyote. Shots and explosions silence the birds.
+import { hypot } from './num.js';
 import { V3, camera, clamp, lerp, damp, rand, time } from './core.js';
 import { play, sound, bed, ear, sfx } from './audio.js'; import { calls } from './birds.js'; import { day } from './day.js'; import { wind } from './plants.js'; import { gustAt } from './leaves.js';
 import { land, heightAt, groundAt, useAt, creekAt, waterAt, treesNear, TALLNESS } from './land.js'; import { world } from './place.js'; import { events } from './folk.js'; import { fires } from './fx.js'; import { surfaceAt, PAVED } from './drive.js'; import { kit, roomOf } from './kit.js'; import { game } from './state.js';
-const { sin, cos, max, min, hypot, floor, abs } = Math, a = new V3(), K = { crop: 0, tree: 0, grass: 0, out: 1, town: 0, night: 0, dawn: 0, hush: 0, gust: .3, open: 1 }; export const rural = K;
+const { sin, cos, max, min, floor, abs } = Math, a = new V3(), K = { crop: 0, tree: 0, grass: 0, out: 1, town: 0, night: 0, dawn: 0, hush: 0, gust: .3, open: 1 }; export const rural = K;
 // ---------- where he is ----------
 const near = (L, r) => { const E = ear.p, R = []; for (const it of L || []) { if (it.gone) continue; const d = hypot(it.x - E.x, it.z - E.z); if (d < r) R.push([d, it]); } return R.sort((p, q) => p[0] - q[0]); };
 let look = 0, slow = 0, S = { water: null, creek: null, radios: [], pumps: [], coops: [], dogs: [], clocks: [], chimes: [], wash: [], trees: [] };

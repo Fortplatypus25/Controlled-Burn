@@ -1,10 +1,11 @@
 // Builds the county out of its models: every house in its own colours, every prop, fence, pole and wire. Then keeps it alive with little work per frame:
 // doors open for whoever walks up, rooms get their furniture and their ray-traced light when someone comes near, wind pumps turn.
+import { hypot } from './num.js';
 import * as THREE from 'three'; import { V3, clamp } from './core.js';
 import { LAY as L, kit, model, pack, place, furnish, moveInst, tickKit, loadKit, roomOf, power } from './kit.js'; import { heightAt, normalAt, land, addSolid, delSolid, boxSolid, solids } from './land.js'; import { skirts, paths, marks } from './terrain.js';
 import { makeHomes } from './homes.js'; import { makeInside } from './inside.js'; import { makeTown } from './town.js'; import { makeProps } from './props.js'; import { need } from './goods.js'; import { makeGear } from './gear.js'; import { setRooms, tickGI } from './gi.js'; import { tickLamps } from './lamps.js'; import { day } from './day.js'; import { shopOpen } from './lamps.js'; import { wind } from './plants.js';
 import { makeRoads, nearRoad } from './roads.js'; import { makeFences, placeFences } from './fences.js'; import { makeStreet, driveways, placeStreet, placePoles, tilted } from './street.js'; import { tickWires, wireSize } from './wires.js'; import { makeScenes, placeScenes } from './scenes.js';
-const D2 = Math.PI / 180, { sin, cos, hypot, atan2, abs, max, min } = Math; const rn = i => { const v = sin(i * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
+const D2 = Math.PI / 180, { sin, cos, atan2, abs, max, min } = Math; const rn = i => { const v = sin(i * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
 // ---------- colours (linear) ----------
 const W = { white: [.80, .79, .74], cream: [.72, .66, .50], butter: [.62, .55, .36], blue: [.33, .42, .47], pale: [.46, .55, .62], sage: [.42, .47, .36], tan: [.55, .46, .34], grey: [.58, .58, .56], mint: [.55, .66, .56], brown: [.26, .18, .12], red: [.36, .10, .07], almond: [.66, .60, .50] };
 const WALLS = ['white', 'white', 'white', 'white', 'almond', 'cream', 'white', 'tan', 'grey', 'pale', 'white', 'sage', 'butter', 'blue', 'white', 'mint', 'cream', 'brown', 'white', 'red'].map(n => W[n]);

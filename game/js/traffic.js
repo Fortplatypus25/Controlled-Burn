@@ -1,12 +1,13 @@
 // Traffic: cars, farm trucks, a school bus, tractors and tractor-trailers that follow the roads of the county. They keep to the right, slow down for bends,
 // take turns at crossings, obey the signal on Main Street, brake for whatever is in the way, and somebody sits behind the wheel of each one near the player.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp, damp, rand, angDiff, time, camera, quality } from './core.js';
 import { Car, models } from './cars.js'; import { stand, rouse, retire, beams, movers, runOver, parked } from './autos.js'; import { surfaceAt, PAVED } from './drive.js';
 import { roads, nodes, HALFW, nearRoad, roadPoint, route } from './roads.js'; import { heightAt, groundAt, solids, waterAt } from './land.js'; import { day } from './day.js'; import { game, foes } from './state.js';
 import { Person, pocket } from './person.js'; import { adopt, folk, events } from './folk.js'; import { nameOf, tell } from './talk.js'; import { sampleClip, clips, blend, mkPose } from './anim.js'; import { holdWheel, girdle } from './limbs.js';
 import { h11 } from './lamps.js'; import { kitU } from './kit.js'; import { fx } from './fx.js'; import { sfx } from './audio.js'; import { wind } from './plants.js'; import { fires } from './fx.js'; import { cellOf } from './world.js';
-const { sin, cos, abs, max, min, hypot, atan2, sqrt, PI, floor, ceil, sign } = Math, a = new V3(), b = new V3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ'), fract = x => x - floor(x);
+const { sin, cos, abs, max, min, atan2, sqrt, PI, floor, ceil, sign } = Math, a = new V3(), b = new V3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ'), fract = x => x - floor(x);
 //               metres a second, metres to the right of the middle, rank at a crossing
 const CLS = { hwy: [22, 1.85, 6], main: [9.4, 1.95, 5], county: [15.5, 1.55, 4], street: [8.4, 1.9, 3], back: [7.6, 1.75, 2], lane: [6, .35, 1], drive: [3.4, 0, 0] };
 export const traffic = new Set(), loose = new Set(), trafficInfo = { n: 0, ms: 0 };

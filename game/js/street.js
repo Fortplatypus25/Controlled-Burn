@@ -1,6 +1,7 @@
 // Things that run along streets: sidewalks with driveways, telephone poles and the wires between them and the houses, round bales, litter, meters and drains
+import { hypot } from './num.js';
 import * as THREE from 'three'; import { LAY as L, T, model, place, kit } from './kit.js'; import { heightAt, land } from './land.js'; import { addWire } from './wires.js'; import { nearRoad } from './roads.js'; import { paths, marks } from './terrain.js';
-const P = L.paint, SH = L.sheet, { sin, cos, hypot, atan2, max, min, abs, PI } = Math, D2 = PI / 180; const rn = i => { const v = sin(i * 91.7 + 47.3) * 43758.5453; return v - Math.floor(v); };
+const P = L.paint, SH = L.sheet, { sin, cos, atan2, max, min, abs, PI } = Math, D2 = PI / 180; const rn = i => { const v = sin(i * 91.7 + 47.3) * 43758.5453; return v - Math.floor(v); };
 export const tilted = (r, a, b) => new THREE.Quaternion().setFromEuler(new THREE.Euler(a * D2, r * D2, b * D2, 'YXZ'));
 // ---------- driveways from the streets into the lots: [side of Main Street (-1 north), from x, to x, z where the lot begins] ----------
 const CUTS = [[-1, -108, -100, 14], [-1, -52, -44, 14], [-1, 186, 194, 13], [-1, 222, 230, 13], [-1, -165, -158, 10], [1, 83, 91, 11], [1, 156, 167, 11], [1, 176, 187, 11], [1, 210, 218, 11], [1, -112, -104, 11], [1, -239, -231, 12], [1, -174, -166, 12]], H0 = .14, Z0 = 7.02, Z1 = 10.62, blocks = [[-265.4, -134.6], [-125.4, -4.6], [4.6, 125.4], [134.6, 265.4]]; const walks = [];

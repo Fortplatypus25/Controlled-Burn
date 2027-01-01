@@ -1,12 +1,13 @@
 // The residents: who does what at which hour, sidewalk walkers, small talk, and how people take fright. They run, freeze in terror, cower,
 // gather to stare at a fire, or hit back; deputies draw when somebody harms the innocent.
+import { hypot } from './num.js';
 import { V3, rand, clamp, angDiff, time, camera, quality } from './core.js';
 import { A, clips } from './anim.js';
 import { Person, PO, fight, pocket } from './person.js';
 import { heightAt, raycast, solids } from './land.js'; import { kit } from './kit.js'; import { world } from './place.js';
 import { nodes, roadPoint, nearRoad } from './roads.js'; import { fires } from './fx.js'; import { day } from './day.js'; import { h11 } from './lamps.js';
 import { game, say } from './state.js'; import { L as SAY, CHAT, FARM, speak, tell, nameOf } from './talk.js';
-const { sin, cos, hypot, atan2, abs, max, min, floor, PI } = Math, D2 = PI / 180, a = new V3(), b = new V3();
+const { sin, cos, atan2, abs, max, min, floor, PI } = Math, D2 = PI / 180, a = new V3(), b = new V3();
 
 // ---------- the places where somebody can be ----------
 /** {i, x, z, y, yaw, m models, do 'stay'|'seat'|'tour', acts [[clip, from s, to s], ..], tool, from, to, p chance, r free radius, seat height, grp talkers, out way outside, shop, inn} */

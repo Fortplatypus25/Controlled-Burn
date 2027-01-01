@@ -1,9 +1,10 @@
 // How a vehicle moves once it isn't parked: four sprung wheels that feel for the ground, tyres that hold a road better than a field, and a heavy body
 // that leans, slides, rolls over and is bent by whatever it hits.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp, rand, time } from './core.js';
 import { heightAt, groundAt, solids, treesNear, land, TRUNK, TALLNESS } from './land.js'; import { roads } from './roads.js';
-const { sin, cos, hypot, abs, max, min, atan, atan2, sqrt, sign, ceil } = Math;
+const { sin, cos, abs, max, min, atan, atan2, sqrt, sign, ceil } = Math;
 export const GRAV = 12;
 // ---------- the ground: how well tyres hold and how much it holds the car back, for each kind of land ----------
 //                GRASS LAWN FOREST DIRT SOIL CORN WHEAT STUBB. HAY PAST. GRAVEL ROCK BED PAVED SOY TALL

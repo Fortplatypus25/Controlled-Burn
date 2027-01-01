@@ -1,8 +1,9 @@
 // The satchel: the leather panel with everything he carries, the thing in his hand, eating, drinking and striking matches, the counters of the shops, and searching those who lie on the ground.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, damp, lerp, rand, angDiff, time } from './core.js'; import { inp, label } from './input.js'; import { sfx } from './audio.js'; import { fx, light } from './fx.js'; import { game } from './state.js';
 import { ITEMS, STOCK, bag, count, give, take, earn, spend, note, money } from './purse.js'; import { Tool } from './person.js'; import { grasp, joint } from './limbs.js'; import { clips, copyPose, mkPose } from './anim.js'; import { offer } from './offers.js'; import { world } from './place.js'; import { folk, law, active } from './folk.js'; import { tell } from './talk.js'; import { moveCapsule } from './land.js';
-const { min, max, sin, cos, hypot, atan2, PI } = Math, Q = THREE.Quaternion, a = new V3(), b = new V3(), c = new V3(), d = new V3(), e1 = new V3(), M = new V3(), S1 = new V3(), W = new V3(), H = new V3(), Z = new V3(), E = new V3(), qa = new Q(), qb = new Q(), X = new V3(1, 0, 0), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const { min, max, sin, cos, atan2, PI } = Math, Q = THREE.Quaternion, a = new V3(), b = new V3(), c = new V3(), d = new V3(), e1 = new V3(), M = new V3(), S1 = new V3(), W = new V3(), H = new V3(), Z = new V3(), E = new V3(), qa = new Q(), qb = new Q(), X = new V3(1, 0, 0), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 const ORDER = ['matches', 'bar', 'taffy', 'apple', 'jerky', 'bread', 'can', 'donut', 'soda', 'coffee', 'beer', 'band', 'meds'], VERB = { eat: 'Eat', drink: 'Drink', strike: 'Strike', wrap: 'Put on' };
 const TITLE = { gas: "Red's Gas & Goods", drug: "Pickett's Drugs", hard: 'Sorchville Hardware', grocery: 'Goodway Market', diner: "Mae's Diner", bar: 'The Rusty Spur', bakery: 'Sunrise Bakery', stop: 'Route 9 Truck Stop' };
 

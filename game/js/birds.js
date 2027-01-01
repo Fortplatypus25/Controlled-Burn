@@ -1,10 +1,11 @@
 // Birds: they sit on wires, roofs, fences, tree tops and in the fields, hop and peck, look round, and take off together when somebody, a truck or a blast comes too close.
 // Then the flock circles and looks for another place to sit. A hawk rides the warm air by day, geese pass over in a V in the morning and in the evening.
 // Ten kinds share one small mesh; the vertex shader beats and folds the wings, the pixel shader paints the plumage.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { scene, time, clamp, rand, V3, AIR } from './core.js'; import { pu, wind, COMMON, shader } from './plants.js'; import { land, heightAt, groundAt, useAt, waterAt, treesNear, TALLNESS, GRASS, LAWN, SOIL, STUBBLE, HAY, PASTURE, PAVED, FOREST, DIRT } from './land.js';
 import { spans, onWire } from './wires.js'; import { fences } from './fences.js'; import { kit } from './kit.js'; import { day } from './day.js';
-const { sin, cos, hypot, abs, min, max, floor, sqrt, atan2, PI } = Math, MAX = 170;
+const { sin, cos, abs, min, max, floor, sqrt, atan2, PI } = Math, MAX = 170;
 // size (m), wing length, fatness, flaps per second, speed (m/s), distance at which it flies up, sits: wire roof fence tree ground, how upright it sits, glides
 const KIND = { sparrow: [.155, .92, 1.08, 13, 8, 5.5, [2, 2, 3, 0, 4], .62], robin: [.25, 1, 1.05, 8.5, 9, 7, [1, 1, 2, 1, 4], .72], starling: [.215, 1, 1.05, 10, 12, 10, [6, 2, 1, 1, 2], .75], crow: [.47, 1.12, .92, 4.1, 10, 21, [1, 1, 1, 3, 5], .42], pigeon: [.33, 1.06, 1.12, 6.6, 13, 6, [2, 5, 0, 0, 4], .40], cardinal: [.225, .86, 1.0, 9, 8, 8, [1, 0, 3, 3, 1], .72], jay: [.285, .90, .95, 6.5, 8, 9, [1, 1, 2, 4, 1], .62], hawk: [.54, 1.32, 1.0, 2.7, 9, 34, [0, 0, 0, 1, 0], .95, 1], goose: [.92, 1.02, .92, 4.0, 15, 60, [0, 0, 0, 0, 1], .2], lark: [.24, .92, 1.12, 9, 8, 9, [1, 0, 5, 0, 3], .66] };
 const NAMES = Object.keys(KIND), SP = {}; NAMES.forEach((n, i) => { const [s, w, fat, f, v, fear, sit, up, soar] = KIND[n]; SP[n] = { n, i, s, w, fat, f, v, fear, sit, up, soar }; });

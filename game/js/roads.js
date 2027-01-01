@@ -1,10 +1,11 @@
 // The road network of the county: nearest road, points along a road, and the shortest way from one place to another.
 // Used to line up signs and poles, by traffic, by the fire truck and by the maps.
+import { hypot } from './num.js';
 import { land, heightAt } from './land.js';
 export const HALFW = { hwy: 3.7, main: 7, street: 4.5, back: 4, county: 3.1, lane: 1.8, drive: 1.6 };
 /** each road: {i, c kind, hw half width, P [[x, z, y, s], ..], len, bridge, nodes: [{s, n}]} */
 export const roads = [], nodes = [];
-const CELL = 32, grid = new Map(), key = (i, j) => i * 4096 + j, { hypot, floor, min, max, sqrt } = Math;
+const CELL = 32, grid = new Map(), key = (i, j) => i * 4096 + j, { floor, min, max, sqrt } = Math;
 const cells = (a, b, f) => { for (let i = floor((min(a[0], b[0])) / CELL); i <= floor(max(a[0], b[0]) / CELL); i++) for (let j = floor(min(a[1], b[1]) / CELL); j <= floor(max(a[1], b[1]) / CELL); j++) f(key(i, j)); };
 export function makeRoads() { if (roads.length) return roads; const at = {}, node = (x, z) => { const n = { i: nodes.length, x, z, e: [] }; nodes.push(n); return n; };
   land.C.roads.forEach((r, i) => { let s = 0; const P = r.p.map((q, j) => { if (j) s += hypot(q[0] - r.p[j - 1][0], q[1] - r.p[j - 1][1]); return [q[0], q[1], q[2], s]; }), o = { i, c: r.c, hw: HALFW[r.c], P, len: s, site: r.site, nodes: [], bridge: r.bridge }; roads.push(o); for (let j = 1; j < P.length; j++) cells(P[j - 1], P[j], k => { let l = grid.get(k); if (!l) grid.set(k, l = []); l.push([o, j]); }); for (const [n, q, ss] of [[r.a, P[0], 0], [r.b, P[P.length - 1], s]]) if (n) o.nodes.push({ s: ss, n: at[n] ||= node(q[0], q[1]) }); });

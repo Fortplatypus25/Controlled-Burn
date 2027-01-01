@@ -1,8 +1,9 @@
 // Explosions throw the hero: for as long as he flies and rolls his body is a chain of rigid parts in the physics engine, then he gets up from however he came to lie.
 // Jump or dodge while he tumbles and he catches himself on a burst of fire.
+import { hypot } from './num.js';
 import * as THREE from 'three'; import { V3, clamp, damp, rand, time, camera, sss } from './core.js'; import { Ragdoll, A, clips, mkPose, sampleClip, copyPose, blend } from './anim.js';
 import { groundAt, heightAt, raycast } from './land.js'; import { fx, light } from './fx.js'; import { sfx } from './audio.js'; import { inp } from './input.js'; import { shake } from './state.js'; import { stir } from './leaves.js'; import { pushStems } from './plants.js';
-const { sin, cos, abs, max, atan2, hypot } = Math, UP = new V3(0, 1, 0), a = new V3(), b = new V3(), c = new V3(), w = new V3(), q = new THREE.Quaternion(), t1 = mkPose(), RISE = { up_back: [2.3, .10], up_front: [2.1, .04] };
+const { sin, cos, abs, max, atan2 } = Math, UP = new V3(0, 1, 0), a = new V3(), b = new V3(), c = new V3(), w = new V3(), q = new THREE.Quaternion(), t1 = mkPose(), RISE = { up_back: [2.3, .10], up_front: [2.1, .04] };
 export const flung = {
   /** a blast wave reaches him. f 0..1: how near he is */
   blown(from, dmg, kb, f) {

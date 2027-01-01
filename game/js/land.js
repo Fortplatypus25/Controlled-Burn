@@ -1,4 +1,5 @@
 // The land of Tallow County: heights, land use, trees and everything solid, with a spatial index so that each question only looks at what is near
+import { hypot } from './num.js';
 import * as CANNON from 'cannon-es';
 import { V3, clamp, lerp, rand } from './core.js';
 export const HALF = 2048, NV = 2049;
@@ -29,7 +30,7 @@ export const fieldAt = (x, z) => land.FLD[clamp((z + HALF) * .5 | 0, 0, 2047) * 
 /** the creek runs steadily towards +z, so its middle and water level can be looked up by z */
 export function creekAt(z, out = {}) { const K = land.C.creek; let a = 0, b = K.length - 1; while (b - a > 1) { const m = a + b >> 1; if (K[m][1] <= z) a = m; else b = m; } const p = K[a], q = K[b], t = clamp((z - p[1]) / (q[1] - p[1] || 1)); out.x = lerp(p[0], q[0], t); out.y = lerp(p[2], q[2], t) - .35; out.dx = q[0] - p[0]; out.dz = q[1] - p[1]; return out; }
 const _k = {};
-export function waterAt(x, z) { const P = land.C.pond; if ((x - P[0]) ** 2 + (z - P[1]) ** 2 < 2900) return P[3]; creekAt(z, _k); return Math.abs(x - _k.x) * Math.abs(_k.dz) / Math.hypot(_k.dx, _k.dz) < 7 ? _k.y : -1e9; }
+export function waterAt(x, z) { const P = land.C.pond; if ((x - P[0]) ** 2 + (z - P[1]) ** 2 < 2900) return P[3]; creekAt(z, _k); return Math.abs(x - _k.x) * Math.abs(_k.dz) / hypot(_k.dx, _k.dz) < 7 ? _k.y : -1e9; }
 
 // ---------- spatial index: a grid of buckets over the whole county ----------
 export class Grid {
@@ -39,7 +40,7 @@ export class Grid {
   del(o) { if (o._in !== this) return; for (let j = o._b; j <= o._d; j++) for (let i = o._a; i <= o._c; i++) { const l = this.b[j * this.n + i], k = l.indexOf(o); l[k] = l[l.length - 1]; l.pop(); } o._in = null; this.size--; }
   /** call after an object has moved: only touches the buckets when it has crossed into another */
   move(o) { if (o._in === this && o._a === this._i(o.x0) && o._b === this._i(o.z0) && o._c === this._i(o.x1) && o._d === this._i(o.z1)) return; this.del(o); this.add(o); }
-  near(x0, z0, x1, z1, out = []) { out.length = 0; const s = ++this.stamp, a = this._i(x0), c = this._i(x1), d = this._i(z1); for (let j = this._i(z0); j <= d; j++) for (let i = a; i <= c; i++) { const l = this.b[j * this.n + i]; if (l) for (let k = 0; k < l.length; k++) { const o = l[k]; if (o._s !== s) { o._s = s; if (o.x1 >= x0 && o.x0 <= x1 && o.z1 >= z0 && o.z0 <= z1) out.push(o); } } } return out; }
+  near(x0, z0, x1, z1, out = []) { let n = 0; const s = ++this.stamp, a = this._i(x0), c = this._i(x1), d = this._i(z1); for (let j = this._i(z0); j <= d; j++) for (let i = a; i <= c; i++) { const l = this.b[j * this.n + i]; if (l) for (let k = 0; k < l.length; k++) { const o = l[k]; if (o._s !== s) { o._s = s; if (o.x1 >= x0 && o.x0 <= x1 && o.z1 >= z0 && o.z0 <= z1) out[n++] = o; } } } if (out.length !== n) out.length = n; return out; }
 }
 // ---------- solid things: boxes and pitched roofs turned about the y axis, and round ones ----------
 export const solids = new Grid(16);
@@ -67,11 +68,11 @@ function rayBox(b, o, d, pad) { // hT: nearest so far
   const c = b.c, s = b.s, ox = px * c - pz * s, oz = px * s + pz * c, dx = d.x * c - d.z * s, dz = d.x * s + d.z * c, ix = inv(dx), iy = inv(d.y), iz = inv(dz); let a = (-b.hx - pad - ox) * ix, e = (b.hx + pad - ox) * ix, t0 = Math.min(a, e), t1 = Math.max(a, e), ax = 0; a = (b.y0 - pad - o.y) * iy; e = (b.y1 + pad - o.y) * iy; let q = Math.min(a, e); if (q > t0) { t0 = q; ax = 1; } t1 = Math.min(t1, Math.max(a, e)); a = (-b.hz - pad - oz) * iz; e = (b.hz + pad - oz) * iz; q = Math.min(a, e); if (q > t0) { t0 = q; ax = 2; } t1 = Math.min(t1, Math.max(a, e));
   if (t1 < Math.max(t0, 0) || t0 >= hT) return;
   if (b.k === 1) { const f = t => o.y + d.y * t - pad - topOf(b, ox + dx * t, oz + dz * t); let u = Math.max(t0, 0), end = Math.min(t1, hT); if (f(u) < 0) { if (t0 <= 0) return; } else { let w = u, ok = false; for (let i = 1; i <= 10; i++) { const t = u + (end - u) * i / 10; if (f(t) < 0) { let lo = w, hi = t; for (let j = 0; j < 9; j++) { const m = (lo + hi) / 2; if (f(m) < 0) hi = m; else lo = m; } w = hi; ok = true; break; } w = t; } if (!ok) return;
-      const lx = ox + dx * w, lz = oz + dz * w, g = b.ax ? (topOf(b, lx, lz + .05) - topOf(b, lx, lz - .05)) / .1 : (topOf(b, lx + .05, lz) - topOf(b, lx - .05, lz)) / .1, L = Math.hypot(g, 1); hT = w; hB = b; if (b.ax) hN.set(-g / L * s, 1 / L, -g / L * c); else hN.set(-g / L * c, 1 / L, g / L * s); return; } }
+      const lx = ox + dx * w, lz = oz + dz * w, g = b.ax ? (topOf(b, lx, lz + .05) - topOf(b, lx, lz - .05)) / .1 : (topOf(b, lx + .05, lz) - topOf(b, lx - .05, lz)) / .1, L = hypot(g, 1); hT = w; hB = b; if (b.ax) hN.set(-g / L * s, 1 / L, -g / L * c); else hN.set(-g / L * c, 1 / L, g / L * s); return; } }
   if (t0 <= 0) return; hT = t0; hB = b; if (ax === 1) hN.set(0, -Math.sign(d.y), 0); else if (ax === 0) { const k = -Math.sign(dx); hN.set(k * c, 0, -k * s); } else { const k = -Math.sign(dz); hN.set(k * s, 0, k * c); } }
 /** first thing a ray meets: solids, tree trunks or the ground. d must have length 1 */
 export function raycast(o, d, max, pad = 0) {
-  hT = max; hB = undefined; const ex = o.x + d.x * max, ez = o.z + d.z * max, n = Math.max(1, Math.ceil(Math.hypot(ex - o.x, ez - o.z) / 24)); // looks along the ray piece by piece, and stops at the first piece with a hit
+  hT = max; hB = undefined; const ex = o.x + d.x * max, ez = o.z + d.z * max, n = Math.max(1, Math.ceil(hypot(ex - o.x, ez - o.z) / 24)); // looks along the ray piece by piece, and stops at the first piece with a hit
   for (let i = 0; i < n; i++) { const a = max * i / n, b = max * (i + 1) / n; if (hT < a) break; const x0 = Math.min(o.x + d.x * a, o.x + d.x * b) - pad, x1 = Math.max(o.x + d.x * a, o.x + d.x * b) + pad, z0 = Math.min(o.z + d.z * a, o.z + d.z * b) - pad, z1 = Math.max(o.z + d.z * a, o.z + d.z * b) + pad;
     for (const s of solids.near(x0, z0, x1, z1, NEARR)) if (!s.ghost) rayBox(s, o, d, pad); const T = land.T; trees(x0 - .4, z0 - .4, x1 + .4, z1 + .4, k => { if (T.k[k] === 6 || T.burn[k] > 250) return; rayBox(treeSolid(k), o, d, pad); if (hB === treeBox) hB = { ...treeBox }; }); }
   const f = t => o.y + d.y * t - pad - heightAt(o.x + d.x * t, o.z + d.z * t); let t = 0, a = f(0); if (a > 0) while (t < hT) { const st = Math.max(.4, a * (d.y > 0 ? .8 : .55)), u = Math.min(t + st, hT), b = f(u); if (b <= 0) { let lo = t, hi = u; for (let j = 0; j < 10; j++) { const m = (lo + hi) / 2; if (f(m) <= 0) hi = m; else lo = m; } if (hi < hT) { hT = hi; hB = null; normalAt(o.x + d.x * hi, o.z + d.z * hi, hN); } break; } if (u >= hT) break; t = u; a = b; }
@@ -87,8 +88,8 @@ export function moveCapsule(c, dt, dyn = true) {
   for (let k = 0; k < n; k++) {
     c.p.addScaledVector(c.v, s); const r = c.r, step = was || c.v.y <= .1 ? STEP : .12;
     const each = b => { if (b.ghost || b.own === c || !dyn && b.prop) return; const px = c.p.x - b.x, pz = c.p.z - b.z; if (c.p.y > b.y1 || c.p.y + c.h < b.y0) return; let dx, dz, d, top = b.y1, q0, q1, lx, lz;
-      if (b.k === 2) { const l = Math.hypot(px, pz); if (l >= b.rad + r) return; if (l < 1e-4) { dx = 1; dz = 0; } else { dx = px / l; dz = pz / l; } d = l - b.rad; }
-      else { lx = px * b.c - pz * b.s; lz = px * b.s + pz * b.c; if (Math.abs(lx) > b.hx + r || Math.abs(lz) > b.hz + r) return; q0 = clamp(lx, -b.hx, b.hx); q1 = clamp(lz, -b.hz, b.hz); dx = lx - q0; dz = lz - q1; d = Math.hypot(dx, dz); if (d >= r) return; if (b.k === 1) { top = topOf(b, q0, q1); if (c.p.y > top) return; }
+      if (b.k === 2) { const l = hypot(px, pz); if (l >= b.rad + r) return; if (l < 1e-4) { dx = 1; dz = 0; } else { dx = px / l; dz = pz / l; } d = l - b.rad; }
+      else { lx = px * b.c - pz * b.s; lz = px * b.s + pz * b.c; if (Math.abs(lx) > b.hx + r || Math.abs(lz) > b.hz + r) return; q0 = clamp(lx, -b.hx, b.hx); q1 = clamp(lz, -b.hz, b.hz); dx = lx - q0; dz = lz - q1; d = hypot(dx, dz); if (d >= r) return; if (b.k === 1) { top = topOf(b, q0, q1); if (c.p.y > top) return; }
         if (d < 1e-4) { const e = [lx + b.hx, b.hx - lx, lz + b.hz, b.hz - lz], i = e.indexOf(Math.min(...e)); dx = i === 0 ? -1 : i === 1 ? 1 : 0; dz = i === 2 ? -1 : i === 3 ? 1 : 0; d = -e[i]; } else { dx /= d; dz /= d; } const wx = dx * b.c + dz * b.s; dz = -dx * b.s + dz * b.c; dx = wx; }
       if (c.p.y >= top - step && c.v.y <= .5) { if (d < r * .8) { c.p.y = top; if (c.v.y < 0) { c.vyHit = c.v.y; c.v.y = 0; } c.ground = true; c.on = b; } return; }
       if (c.p.y + c.h - b.y0 < .5 && c.v.y > 0) { c.p.y = b.y0 - c.h; c.v.y = 0; return; }
@@ -115,7 +116,7 @@ const earth = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), collisionFil
 }
 const live = new Set(), LIVE = [], qv = new CANNON.Quaternion(), qr = new CANNON.Quaternion(), YUP = new CANNON.Vec3(0, 1, 0); let beat = 0;
 function bodyOf(o) { const b = new CANNON.Body({ mass: 0, collisionFilterGroup: G.STATIC, collisionFilterMask: G.PROP | G.RAG | G.CAR }), h = (o.y1 - o.y0) / 2; b.position.set(o.x, o.y0 + h, o.z); b.quaternion.setFromAxisAngle(YUP, o.r || 0);
-  if (o.k === 1) for (let i = 1; i < o.prof.length; i++) { const [u0, a] = o.prof[i - 1], [u1, c] = o.prof[i], w = (o.ax ? o.hz : o.hx) * (u1 - u0), l = Math.hypot(w, c - a), an = Math.atan2(c - a, w), m = (o.ax ? o.hz : o.hx) * (u0 + u1) / 2, y = (a + c) / 2 - o.y0 - h - .15; if (l < .05) continue; const q = new CANNON.Quaternion(); if (o.ax) q.setFromEuler(-an, 0, 0); else q.setFromEuler(0, 0, an); b.addShape(new CANNON.Box(o.ax ? new CANNON.Vec3(o.hx, .15, l / 2) : new CANNON.Vec3(l / 2, .15, o.hz)), o.ax ? new CANNON.Vec3(0, y, m) : new CANNON.Vec3(m, y, 0), q); }
+  if (o.k === 1) for (let i = 1; i < o.prof.length; i++) { const [u0, a] = o.prof[i - 1], [u1, c] = o.prof[i], w = (o.ax ? o.hz : o.hx) * (u1 - u0), l = hypot(w, c - a), an = Math.atan2(c - a, w), m = (o.ax ? o.hz : o.hx) * (u0 + u1) / 2, y = (a + c) / 2 - o.y0 - h - .15; if (l < .05) continue; const q = new CANNON.Quaternion(); if (o.ax) q.setFromEuler(-an, 0, 0); else q.setFromEuler(0, 0, an); b.addShape(new CANNON.Box(o.ax ? new CANNON.Vec3(o.hx, .15, l / 2) : new CANNON.Vec3(l / 2, .15, o.hz)), o.ax ? new CANNON.Vec3(0, y, m) : new CANNON.Vec3(m, y, 0), q); }
   else b.addShape(new CANNON.Box(new CANNON.Vec3(o.k === 2 ? o.rad * .88 : o.hx, h, o.k === 2 ? o.rad * .88 : o.hz))); b.aabbNeedsUpdate = true; b.solid = o; return b; }
 const trunks = new Map();
 /** only the solids next to something that moves are handed to the physics engine */

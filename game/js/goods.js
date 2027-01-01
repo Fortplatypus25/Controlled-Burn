@@ -1,5 +1,6 @@
 // What fills the rooms: cans, boxes, jars, bottles and sacks with printed labels, shelves, counters, lamps, curtains, rugs, beds and booths.
 // Scanned furniture comes from kit.js (scan); everything here is turned, rounded or bent like the real thing.
+import { hypot } from './num.js';
 import { V3, clamp } from './core.js'; import { LAY as L, T, model, kit, scanSize } from './kit.js'; import { SIGNS } from './signs.js';
 const PI = Math.PI, P = L.paint; export const FL = .15;
 /** repeatable dice that do not depend on the level of detail */
@@ -58,7 +59,7 @@ function rack(name, goods, o = {}) { const w = o.w || 1.2, h = o.h || 1.5, d = o
 /** refrigerated cupboard, 78 cm wide, glass door */
 const chill = (name, goods) => model(name, k => { const w = .78, h = 2.12, R = dice(name.charCodeAt(3) + 5), l = L.enamel, t = T.bone; k.b(-w / 2, 0, -.70, w / 2, h, -.62, l, T.white, { all: 1 }); k.b(-w / 2, 1.90, -.70, w / 2, h + .06, .05, l, t, { all: 1, rd: .03 }); k.b(-w / 2, 0, -.70, w / 2, .17, .05, l, T.dgrey, { all: 1, rd: .02 }); for (const s of [-1, 1]) k.b(s * w / 2, .1, -.70, s * (w / 2 - .03), h, .05, l, t, { all: 1 }); for (let i = 0; i < 5; i++) { const y = .18 + i * .34; k.b(-w / 2 + .03, y, -.62, w / 2 - .03, y + .012, -.12, L.chrome, 0, { all: 1, f: 'FUD' }); stock(k, goods[i % goods.length], -w / 2 + .05, w / 2 - .05, y + .012, -.13, .315, R); } if (k.D) { for (const s of [-1, 1]) k.b(s * (w / 2 - .005), .17, .0, s * (w / 2 - .05), 1.90, .055, L.chrome, 0, { all: 1 }); k.b(-w / 2 + .05, .17, 0, w / 2 - .05, .21, .055, L.chrome, 0, { all: 1 }); k.b(-w / 2 + .05, 1.86, 0, w / 2 - .05, 1.90, .055, L.chrome, 0, { all: 1 }); k.tube([[w / 2 - .09, .92, .055], [w / 2 - .09, .94, .095], [w / 2 - .09, 1.26, .095], [w / 2 - .09, 1.28, .055]], .009, 7, L.chrome, 0); } if (k.D > 1) k.face(-w / 2 + .05, .21, w / 2 - .05, 1.86, L.pane, 0, .03); const p = k.part; k.part = 10; k.b(-w / 2 + .05, 1.87, -.16, w / 2 - .05, 1.90, -.10, L.glow, T.cold, { all: 1, f: 'FD' }); k.part = p; k.solid(-w / 2, 0, -.7, w / 2, h, .08); }, { big: false, d: [7, 18, 46] });
 /** a scanned piece of furniture as a model of its own; name s_... */
-export const need = n => { const key = 's_' + n; if (!kit.models.has(key)) { const [w, h, d] = scanSize(n); model(key, k => { k.scan(n, 0, 0, 0); if (h > .34 && w * d > .02) k.solid(-w / 2 * .92, 0, -d / 2 * .92, w / 2 * .92, h, d / 2 * .92, h < 1.15 ? { low: 1 } : {}); }, { big: false, d: [3.2 + 3.2 * Math.hypot(w, h, d), 10 + 9 * Math.hypot(w, h, d), 24 + 34 * Math.hypot(w, h, d)] }); } return key; };
+export const need = n => { const key = 's_' + n; if (!kit.models.has(key)) { const [w, h, d] = scanSize(n); model(key, k => { k.scan(n, 0, 0, 0); if (h > .34 && w * d > .02) k.solid(-w / 2 * .92, 0, -d / 2 * .92, w / 2 * .92, h, d / 2 * .92, h < 1.15 ? { low: 1 } : {}); }, { big: false, d: [3.2 + 3.2 * hypot(w, h, d), 10 + 9 * hypot(w, h, d), 24 + 34 * hypot(w, h, d)] }); } return key; };
 /** places scanned furniture in a room */
 export const put = (k, n, x, y, z, r = 0, o = {}) => { if (k.D === 2) k.fit(need(n), x, y, z, r, o); return k; };
 // ---------- lamps ----------

@@ -1,11 +1,12 @@
 // Cars, pickups, lorries, buses and tractors. One batch draws all of them in four levels of detail, a second one their glass. How a single vehicle looks
 // right now (paint, dust, rust, lamps, dents, open doors, soot) stands in one row of a small table that the shader reads.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { scene, V3, clamp, lerp, rand, time, quality, camera } from './core.js';
 import { Batch, kitU, LAY } from './kit.js'; import { SIGNS } from './signs.js'; import { MATS as KM } from './kitmats.js';
 import { day } from './day.js'; import { glow, h11 } from './lamps.js';
 import { land, heightAt, groundAt, addSolid, delSolid, moveSolid, boxSolid } from './land.js';
-const { sin, cos, hypot, abs, max, min, PI, atan2 } = Math, DIR = import.meta.url.replace(/js\/cars\.js.*$/, 'assets/cars/'), U = v => ({ value: v });
+const { sin, cos, abs, max, min, PI, atan2 } = Math, DIR = import.meta.url.replace(/js\/cars\.js.*$/, 'assets/cars/'), U = v => ({ value: v });
 const MATS = 'paint paint2 chrome trim gap tyre rim cloth vinyl head tail amber white wood under beacon beacon2 sign planks mirror mesh plate glass iron steel rust canvas gauge belt lensrim pane'.split(' '), MI = Object.fromEntries(MATS.map((m, i) => [m, i]));
 /** fixed colours, in the order of TINT in tools/cars/parts.py */
 const TINT = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [.014, .014, .014], [.35, .02, .015], [.6, .38, .03], [.02, .05, .2], [.03, .12, .04], [.6, .18, .02], [.66, .60, .45], [.3, .3, .3], [.09, .09, .09], [.11, .06, .03], [.35, .26, .16], [.17, .07, .03], [.8, .8, .78], [.6, .6, .6], [.015, .025, .07], [.09, .01, .01], [.6, .42, .15]];

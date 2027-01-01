@@ -1,4 +1,5 @@
 // Fire traversal: jet flight, phoenix wings, cinder step, flame slide and fire geyser
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { scene, camera, V3, clamp, damp, rand, angDiff, noiseTex, time } from './core.js';
 import { fx, light, scorch, groundFire } from './fx.js'; import { raycast, groundAt, heightAt, moveCapsule } from './land.js';
@@ -34,8 +35,8 @@ export const movement = {
   },
   // ---------- phoenix wings: trade height for speed and speed for height ----------
   toggleWings() {
-    if (this.st === 'wings') { this.st = 'move'; this.act = null; sfx.wingsShut(this); return; } const hs = Math.hypot(this.v.x, this.v.z); this.want = this.fly = false; this.act = null; this.mv = null; this.st = 'wings'; this.t = 0; this.wh = hs > 4 ? Math.atan2(this.v.x, this.v.z) : this.camYaw; this.wpitch = 0; this.beat = 1; this.winged = new Map(); sfx.wingsOpen(this); refill(this);
-    if (this.ground) { this.ground = false; this.air = true; this.coy = 0; this.p.y += .15; this.wlift = 13; this.ws = Math.max(12, hs); this.blastFeet(1.6); fx.ring(b.copy(this.p).setY(this.p.y + .1).clone(), UP, 5, .4, .5, 1.6); } else { this.ws = clamp(Math.hypot(hs, this.v.y * .7), 12, 40); this.wlift = Math.max(3, this.v.y * .5); }
+    if (this.st === 'wings') { this.st = 'move'; this.act = null; sfx.wingsShut(this); return; } const hs = hypot(this.v.x, this.v.z); this.want = this.fly = false; this.act = null; this.mv = null; this.st = 'wings'; this.t = 0; this.wh = hs > 4 ? Math.atan2(this.v.x, this.v.z) : this.camYaw; this.wpitch = 0; this.beat = 1; this.winged = new Map(); sfx.wingsOpen(this); refill(this);
+    if (this.ground) { this.ground = false; this.air = true; this.coy = 0; this.p.y += .15; this.wlift = 13; this.ws = Math.max(12, hs); this.blastFeet(1.6); fx.ring(b.copy(this.p).setY(this.p.y + .1).clone(), UP, 5, .4, .5, 1.6); } else { this.ws = clamp(hypot(hs, this.v.y * .7), 12, 40); this.wlift = Math.max(3, this.v.y * .5); }
   },
   s_wings(dt) {
     const h = inp.h; this.camYaw -= inp.lx * 1.7 * dt; camera.getWorldDirection(d); const look = clamp(Math.asin(clamp(d.y, -1, 1)) + .07 - inp.ly * .30, -1.15, .85); const stall = this.ws < 9.5 && look > 0; this.wpitch = damp(this.wpitch, stall ? -.3 : look, 3.2, dt);
@@ -59,7 +60,7 @@ export const movement = {
     if (e) { a.copy(e.p).sub(this.p).setY(0).normalize(); const back = !raycast(b.copy(e.mid), a, 2.2); to.copy(e.p).addScaledVector(a, back ? 1.6 : -1.6); top = e.p.y - groundAt(to.x, to.z, e.p.y + .3) < .4 ? 1 : 0; }
     else if (this.zp) { to.copy(this.zp); top = this.zTop; }
     else { const w = this.wish(b); if (w.lengthSq() < .1) w.set(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)); w.normalize(); if (!this.ground) w.setY(clamp(d.y, -.5, .8)).normalize(); const h = raycast(a.copy(this.mid), w, 9.6, .35), l = h ? Math.max(0, h.t - .5) : 9; to.copy(this.p).addScaledVector(w, l); const g = groundAt(to.x, to.z, to.y + .3); if (to.y < g) to.y = g; if (this.ground && to.y - g < .5) { to.y = g; top = 1; } }
-    if (!this.spend(8)) return; this.stepC = .32; this.st = 'step'; this.t = 0; this.zt = to; this.ztop = top; this.ze = e; this.v0 = Math.hypot(this.v.x, this.v.z); this.act = null; this.mv = null; this.fly = false; this.charge = 0; sfx.stepOut(this); refill(this); rumble(.3, .6, 90); this.shed(26, 3);
+    if (!this.spend(8)) return; this.stepC = .32; this.st = 'step'; this.t = 0; this.zt = to; this.ztop = top; this.ze = e; this.v0 = hypot(this.v.x, this.v.z); this.act = null; this.mv = null; this.fly = false; this.charge = 0; sfx.stepOut(this); refill(this); rumble(.3, .6, 90); this.shed(26, 3);
   },
   shed(n, sp) { for (let i = 0; i < n; i++) { b.set(this.p.x + rand(-.3, .3), this.p.y + rand(.1, 1.75), this.p.z + rand(-.3, .3)); fx.puff(b, c.set(rand(-1, 1), rand(-.5, 1.4), rand(-1, 1)).multiplyScalar(sp), rand(.35, .8), .4, 1.2); if (i % 2) fx.embers(b, .2, 1, 2); } fx.smoke(this.mid, null, 1, 1.4, .35, .4, .8); light(this.mid, 26, 10, .22); },
   s_step(dt) {
@@ -69,11 +70,11 @@ export const movement = {
       if (has('flash')) { const o = this.mid.clone(); fx.explosion(o, 1.7); fx.ring(o, UP, 6, .4, .7, 2); sfx.boom(o, .7); shake(.35, .8); game.blast(o, 3.6, 26, 9); if (this.ztop) scorch(this.p, UP, 4); } }
   },
   // ---------- flame slide ----------
-  slide() { const w = this.wish(b); if (w.lengthSq() < .05) w.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); if (!this.spend(5)) return; this.sd = w.normalize().clone(); this.ss = clamp(Math.hypot(this.v.x, this.v.z) * 1.15, has('slip') ? 20 : 16, 27); this.st = 'slide'; this.t = 0; this.act = null; this.mv = null; this.slid = new Set(); this.sf = 0; this.off = 0; sfx.slide(this); rumble(.2, .5, 100); },
+  slide() { const w = this.wish(b); if (w.lengthSq() < .05) w.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); if (!this.spend(5)) return; this.sd = w.normalize().clone(); this.ss = clamp(hypot(this.v.x, this.v.z) * 1.15, has('slip') ? 20 : 16, 27); this.st = 'slide'; this.t = 0; this.act = null; this.mv = null; this.slid = new Set(); this.sf = 0; this.off = 0; sfx.slide(this); rumble(.2, .5, 100); },
   s_slide(dt) {
     const h = inp.h, w = this.wish(b); if (w.lengthSq() > .1) { const cur = Math.atan2(this.sd.x, this.sd.z), n = cur + clamp(angDiff(cur, Math.atan2(w.x, w.z)), -2.2 * dt, 2.2 * dt); this.sd.set(Math.sin(n), 0, Math.cos(n)); } this.ss -= dt * (has('slip') ? 4 : 8.5); this.yaw = Math.atan2(this.sd.x, this.sd.z); this.v.x = this.sd.x * this.ss; this.v.z = this.sd.z * this.ss; this.v.y -= 24 * dt; moveCapsule(this, dt); this.off = this.ground ? 0 : this.off + dt; shake(.04, .12);
     this.sf -= dt; if (this.sf < 0 && this.ground) { this.sf = .11; groundFire(b.copy(this.p).addScaledVector(this.sd, -.6), .5, 2.4); if (Math.random() < .4) scorch(b, UP, 1.6, 12, 1.4); } this.se = (this.se || 0) + dt * 85; while (this.se > 1) { this.se--; b.set(this.p.x + rand(-.35, .35), this.p.y + .12, this.p.z + rand(-.35, .35)).addScaledVector(this.sd, rand(-.4, .7)); fx.puff(b, c.copy(this.sd).multiplyScalar(this.ss * .25).add(d.set(rand(-2, 2), rand(.6, 3), rand(-2, 2))), rand(.4, .85), .42, 1.2); if (Math.random() < .3) fx.sparks(b, 1, 5, c.set(0, .6, 0)); } light(b.copy(this.p).setY(this.p.y + .4), 13, 9);
-    for (const e of game.enemies) if (!e.dead && !e.safe && !this.slid.has(e) && Math.abs(e.p.y - this.p.y) < 1.5 && Math.hypot(e.p.x - this.p.x, e.p.z - this.p.z) < 1.35 + e.r) { this.slid.add(e); e.hit({ dmg: 15, dir: this.sd.clone(), kb: 6, up: 8, heat: .65, heavy: 1 }); game.combo++; game.comboT = 3; this.ult = Math.min(100, this.ult + 1.6); sfx.blow(e, { heavy: 1 }); shake(.22, .6); fx.sparks(e.mid, 14, 7); }
+    for (const e of game.enemies) if (!e.dead && !e.safe && !this.slid.has(e) && Math.abs(e.p.y - this.p.y) < 1.5 && hypot(e.p.x - this.p.x, e.p.z - this.p.z) < 1.35 + e.r) { this.slid.add(e); e.hit({ dmg: 15, dir: this.sd.clone(), kb: 6, up: 8, heat: .65, heavy: 1 }); game.combo++; game.comboT = 3; this.ult = Math.min(100, this.ult + 1.6); sfx.blow(e, { heavy: 1 }); shake(.22, .6); fx.sparks(e.mid, 14, 7); }
     if (inp.p.jump) { this.st = 'move'; this.sprint = true; this.ground = true; if (has('slip')) { this.v.y = 14.5; this.v.x *= 1.15; this.v.z *= 1.15; this.ground = false; this.air = true; this.coy = 0; this.p.y += .08; this.blastFeet(1.6); say('Slipstream', ''); } else this.jump(); return; }
     if ((!h.slide && this.t > .28) || this.ss < 6 || this.off > .22 || this.wall) { this.st = 'move'; this.sprint = true; }
   },

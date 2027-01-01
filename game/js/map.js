@@ -1,8 +1,9 @@
 // The map of Tallow County: a worn survey sheet drawn once from the land itself (relief, contour lines, fields, every tree), and on it, sharp at any size, water, roads, houses and whatever is going on.
 // Round and turning with the camera in the corner of the picture; the whole sheet on a screen of its own.
+import { hypot } from './num.js';
 import { clamp, lerp, damp, renderer } from './core.js'; import { game } from './state.js'; import { land } from './land.js'; import { roads, nearRoad, roadPoint, route } from './roads.js'; import { kit } from './kit.js'; import { world } from './place.js';
 import { truck } from './truck.js'; import { crimes } from './crimes.js'; import { wild } from './wildfire.js'; import { dept } from './firedept.js'; import { title, SHOP } from './zones.js'; import { clock } from './day.js'; import { inp, label } from './input.js'; import { sfx } from './audio.js';
-const { min, max, abs, hypot, sin, cos, atan2, PI, floor, round } = Math, W = 2048, INK = '#2a180d', BONE = '#f5e6c4', $ = id => document.getElementById(id); let sheet = null, houses = null, water = null, gone = -1;
+const { min, max, abs, sin, cos, atan2, PI, floor, round } = Math, W = 2048, INK = '#2a180d', BONE = '#f5e6c4', $ = id => document.getElementById(id); let sheet = null, houses = null, water = null, gone = -1;
 
 // ---------- the sheet ----------
 const TONE = [[207, 191, 147], [214, 200, 154], [176, 163, 114], [207, 183, 139], [186, 158, 118], [199, 172, 103], [224, 198, 127], [215, 189, 135], [207, 191, 129], [202, 191, 141], [214, 202, 172], [180, 170, 148], [138, 152, 146], [199, 189, 165], [191, 173, 112], [198, 182, 130]], ROWS = new Set([4, 5, 6, 7, 8, 14]);

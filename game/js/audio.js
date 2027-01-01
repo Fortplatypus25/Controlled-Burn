@@ -1,5 +1,6 @@
 // Sound. Every effect is a real recording (tools/audio renders and packs them) played from where it happens in the world:
 // distance, air, walls in the way, the echo of these streets, slow motion, and an orchestral score that follows the fight.
+import { hypot } from './num.js';
 import { camera, rand, clamp, lerp, damp, V3, time } from './core.js';
 import { game, foes } from './state.js';
 import { has } from './skills.js';
@@ -152,12 +153,12 @@ export function tickAudio(dt, isPaused) {
   const mc = paused ? 650 : 20000 * Math.exp(-2.9 * slow - 1.2 * muffle * muffle); if (Math.abs(Math.log(mc / (B.mc || 1))) > .03) { B.mc = mc; to(B.musF.frequency, mc, .05); }
   const roof = W.open ? W.open(ear.p) : 0; if (Math.abs(roof - (B.rf ?? -1)) > .02) { B.rf = roof; to(B.roofG.gain, Math.sin(roof * 1.5708) * db(B.lvR), .2); to(B.streetG.gain, Math.cos(roof * 1.5708) * db(B.lvS), .2); }
   if (!paused) {
-    const st = P.st, v = P.v, hs = Math.hypot(v.x, v.z), sp = Math.hypot(hs, v.y), on = !title && !P.dead, ch = on ? clamp(P.charge / .7) : 0, hot = on && P.flaming;
+    const st = P.st, v = P.v, hs = hypot(v.x, v.z), sp = hypot(hs, v.y), on = !title && !P.dead, ch = on ? clamp(P.charge / .7) : 0, hot = on && P.flaming;
     if (hot && !B.hot) play('cast', { f: P, g: -3 }); if (!hot && B.hot) play('deadlighter', { f: P, g: 5, r: .85 }); B.hot = hot; hold('flame', hot ? 1 : 0, 1, .06, .09); hold('jet', on && P.fly ? lerp(.55, 1, clamp(sp / 22)) : 0, .9 + clamp(sp / 34) * .28, .06, .1); hold('wings', on && st === 'wings' ? lerp(.4, 1, clamp((P.ws - 8.5) / 26)) : 0, .88 + clamp((P.ws || 0) / 42) * .24, .1, .15);
     hold('slide', on && st === 'slide' ? clamp(P.ss / 15) : 0, .85 + clamp((P.ss || 0) / 27) * .25, .03, .1); hold('absorb', on && P.draining ? 1 : 0, 1, .15, .15); hold('charge', ch > .25 && has('charge') ? ch : 0, .8 + ch * .35, .06, .04); hold('bodyfire', on && (st === 'wall' || (P.sprint && P.ground && hs > 8)) ? .45 : 0, 1.15, .1, .15, 'foley');
     hold('wind', on ? clamp((sp - 9) / 32) ** 1.2 * (st === 'dive' ? 1.2 : 1) + clamp(((W.up?.(ear.p) ?? 2) - 6) / 45) * .16 : .02, .8 + clamp(sp / 48) * .5, .12, .2, 'amb', 0); hold('heart', weak > 0 ? .55 + .45 * weak : 0, 1 + weak * .35, .1, .2, 'foley', 0);
     if (on && ((P.ground && st === 'move') || st === 'wall') && hs + (st === 'wall' ? 9 : 0) > .5) steps(P, hs, i => { tread(P, 'foot', clamp((hs - 2) / 8) * 5 - 1.5 + (st === 'wall' ? 2 : 0), st === 'wall' ? 1.08 : 1, st === 'wall'); if (Math.random() < .35) play('cloth', { f: P, g: -3 + clamp(hs / 13) * 4, bus: 'foley', w: .2 }); }); else P.ph1 = P.ph;
-    for (const e of game.enemies) { if (e.car || e.beast) continue; if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = Math.hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { tread(e, e.k.armor ? 'bigstep' : 'walk', clamp((s - 1.5) / 4) * 4, 1); if (Math.random() < .25) play('cloth', { f: e, g: -2, bus: 'foley', w: .2 }); }); }
+    for (const e of game.enemies) { if (e.car || e.beast) continue; if (e.dead || !e.ground || e.p.distanceToSquared(ear.p) > 400) { e.ph1 = e.ph; continue; } const s = hypot(e.v.x, e.v.z); if (s < .7) { e.ph1 = e.ph; continue; } steps(e, s, () => { tread(e, e.k.armor ? 'bigstep' : 'walk', clamp((s - 1.5) / 4) * 4, 1); if (Math.random() < .25) play('cloth', { f: e, g: -2, bus: 'foley', w: .2 }); }); }
     if (on && P.ult >= 100 && (B.ult ?? 100) < 100) play('ready', { f: P }); B.ult = P.ult; fires();
   }
   if (!paused) W.tick?.(dt, ear); else asked.length = 0; sustained(); score(dt); tickVoices(dt);

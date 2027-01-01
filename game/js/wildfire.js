@@ -1,11 +1,12 @@
 // Fire that spreads. The ground burns in squares of 2 m: each has a fuel, takes heat from its burning neighbours and passes it on, faster with the wind, uphill and in dry crops,
 // while roads, ploughed earth and water stop it. Trees catch from the grass below or from the next crown, houses from anything that burns long enough against their walls.
 // Every fire carries a budget that shrinks with each step, so it dies down by itself after some sixty metres unless someone feeds it. Far away from the player everything grows back.
+import { hypot } from './num.js';
 import * as THREE from 'three'; import { V3, renderer, clamp, lerp, rand, camera, quality, time } from './core.js'; import { maps } from './terrain.js';
 import { land, heightAt, waterAt, groundAt, Grid, treesNear, TALLNESS, addSolid, delSolid, solids } from './land.js'; import { surfaceAt } from './drive.js'; import { kit, burnInst, power, furnish, moveInst } from './kit.js'; import { burnTree, wind } from './plants.js';
 import { fx, light, fires } from './fx.js'; import { flame, douse, plume, endPlume, tickBlaze, drawBlaze } from './blaze.js'; import { covers } from './volume.js'; import { hooks, chunks, warmThings, explode } from './world.js'; import { sfx } from './audio.js'; import { game, shake } from './state.js';
 import { sources } from './folk.js'; import { blocks as inWay } from './traffic.js'; import { scare } from './birds.js'; import { breakFence } from './fences.js'; import { burnLeaves } from './leaves.js';
-const { sin, cos, hypot, abs, max, min, exp, floor } = Math, N = 2048, D2 = Math.PI / 180, a = new V3(), b = new V3(), c = new V3(), M = new THREE.Matrix4();
+const { sin, cos, abs, max, min, exp, floor } = Math, N = 2048, D2 = Math.PI / 180, a = new V3(), b = new V3(), c = new V3(), M = new THREE.Matrix4();
 // ---------- fuels: how fast it catches | seconds it burns | height of the flames | cost of one step | how black the earth is afterwards | how sooty the smoke is ----------
 const FUEL = []; { const f = (u, ...v) => { FUEL[u] = v; }; f(6, .080, 9, 2.0, .9, 1, .30); f(5, .056, 14, 3.2, .95, 1, .38); f(15, .074, 8, 1.6, 1, .95, .25); f(8, .055, 11, .9, 1.1, .9, .25); f(7, .055, 7, .8, 1.15, .85, .22); f(14, .042, 11, 1.1, 1.3, .9, .36); f(0, .042, 7, .62, 1.6, .8, .22); f(2, .030, 13, 1.0, 1.5, .85, .42); f(9, .026, 6, .42, 2, .72, .2); f(1, .009, 4.5, .26, 4, .6, .2); }
 const st = new Uint8Array(N * N); // 0 can burn, 1 burns, 2 burnt, 3 cannot burn, 4 wet for a while

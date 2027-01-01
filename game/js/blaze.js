@@ -1,5 +1,6 @@
 // Big fires, drawn by the graphics card alone: tongues of flame and columns of smoke whose whole life is worked out in the vertex shader from the moment they were lit.
 // The processor only writes a few numbers when a flame starts or goes out, so a field, a barn and four houses can burn at the same time.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { fireScene, fireU, noiseTex, shared, AIR, V3, clamp, quality, camera } from './core.js';
 import { flip } from './fx.js'; import { vol } from './volume.js'; import { wind } from './plants.js';
@@ -64,7 +65,7 @@ export function tickBlaze(t) {
 /** once a frame, after everything has been lit: hands the changes to the graphics card */
 export function drawBlaze() {
   if (hi >= 0) { for (const a of [aA, aB, aC]) { a.addUpdateRange(lo * 4, (hi - lo + 1) * 4); a.needsUpdate = true; } lo = 1e9; hi = -1; } while (top > 0 && until[top - 1] < clock) top--; fg.instanceCount = top; flames.visible = top > 0;
-  order.length = 0; const c = camera.position; for (const q of plumes) { if (clock > q.t1 + q.life) { plumes.delete(q); continue; } const d = Math.hypot(q.p.x - c.x, q.p.z - c.z); if (d > (q.reach || 1900)) continue; q.w = q.H * (.3 + q.dens) / (d + 30); order.push(q); } order.sort((a, b) => b.w - a.w); const n = Math.min(order.length, quality.level === 'low' ? 18 : NP); order.length = n; order.sort((a, b) => (b.p.x - c.x) ** 2 + (b.p.z - c.z) ** 2 - (a.p.x - c.x) ** 2 - (a.p.z - c.z) ** 2);
+  order.length = 0; const c = camera.position; for (const q of plumes) { if (clock > q.t1 + q.life) { plumes.delete(q); continue; } const d = hypot(q.p.x - c.x, q.p.z - c.z); if (d > (q.reach || 1900)) continue; q.w = q.H * (.3 + q.dens) / (d + 30); order.push(q); } order.sort((a, b) => b.w - a.w); const n = Math.min(order.length, quality.level === 'low' ? 18 : NP); order.length = n; order.sort((a, b) => (b.p.x - c.x) ** 2 + (b.p.z - c.z) ** 2 - (a.p.x - c.x) ** 2 - (a.p.z - c.z) ** 2);
   for (let i = 0; i < n; i++) { const q = order[i]; P0[i].set(q.p.x, q.p.y, q.p.z, q.r); P1[i].set(q.dens, q.dark, q.glow, q.H); P2[i].set(q.t0, q.t1, q.life, q.wind); } sg.instanceCount = n * PF;  smokes.visible = n > 0;
 }
 for (const a of [aA, aB, aC]) a.onUploadCallback = () => a.clearUpdateRanges();

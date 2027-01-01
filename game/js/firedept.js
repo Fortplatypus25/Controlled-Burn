@@ -1,10 +1,11 @@
 // The Sorchville Fire Department. When a fire takes hold of several buildings the horn on the fire house howls, the door rolls up and the engine drives over the roads to it.
 // Four people get out: one works the pump, one gives orders, two walk their hoses up to the flames. When nothing burns any more they pack up and drive home.
+import { hypot } from './num.js';
 import { V3, clamp, damp, rand, angDiff, time, camera } from './core.js';
 import { stand, parked, rouse } from './autos.js'; import { enter, way, sit, getOut, traffic, loose, remove, vanish, turnAbout } from './traffic.js'; import { nearRoad, roadPoint } from './roads.js';
 import { burning, nearest, quench, wild } from './wildfire.js'; import { heightAt, groundAt, raycast, solids, waterAt } from './land.js'; import { world } from './place.js'; import { kit } from './kit.js'; import { day } from './day.js'; import { glow } from './lamps.js';
 import { game } from './state.js'; import { sfx, sound } from './audio.js'; import { tell } from './talk.js'; import { radio } from './radio.js'; import { where } from './zones.js'; import { Hose, Water } from './hose.js'; import { PO } from './person.js'; import { adopt } from './folk.js'; import { fx } from './fx.js';
-const { sin, cos, abs, max, min, hypot, atan2, PI } = Math, D2 = PI / 180, a = new V3(), b = new V3(), d = new V3(), near = [];
+const { sin, cos, abs, max, min, atan2, PI } = Math, D2 = PI / 180, a = new V3(), b = new V3(), d = new V3(), near = [];
 /** st: idle, call, roll, drive, work, pack, home, in, lost */
 export const dept = { st: 'idle', t: 0, c: null, h: null, door: null, site: new V3(), crew: [], calls: 0, hot: 0, x: 0, z: 0, yaw: 0 };
 const LX = -.6, LZ = 1.75, SEED = [.18, .43, .67, .91]; // the bay's middle, how deep it stands

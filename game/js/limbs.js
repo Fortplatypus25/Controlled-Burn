@@ -1,9 +1,10 @@
 // How a relaxed body hangs together. The recordings give the large movements; this adds what they lack and what makes people look alive:
 // feet that stay planted while the weight goes from one leg to the other, breathing, small steps when somebody turns on the spot, collarbones that follow
 // the arms, wrists that swing after the forearm like loose pendulums, palms that face the thighs, and fingers that curl a little more from the index to the little finger.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp } from './core.js';
-const { sin, cos, sqrt, abs, max, min, atan2, exp, hypot, PI, acos } = Math, Q = THREE.Quaternion, N = 20, PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
+const { sin, cos, sqrt, abs, max, min, atan2, exp, PI, acos } = Math, Q = THREE.Quaternion, N = 20, PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18];
 const ARM = [[6, 7, 8, 9, 1], [10, 11, 12, 13, -1]], LEG = [[14, 15, 16, 1], [17, 18, 19, -1]]; // left, right
 const m = new THREE.Matrix4(), A = new V3(), B = new V3(), C = new V3(), D = new V3(), F = new V3(), H = new V3(), K = new V3(), T = new V3(), U = new V3(), W = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), qa = new Q(), qb = new Q(), qc = new Q(), qi = new Q(), E = new THREE.Euler(0, 0, 0, 'YXZ');
 const eul = (o, y, p, r) => o.setFromEuler(E.set(p, y, r)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -38,7 +39,8 @@ export class Stance {
   step(i, R, ground, T, lift) { const f = this.f[i]; this.home(i, R, W); f.fx = f.x; f.fz = f.z; f.fy = f.y; f.fw = f.yaw; f.tx = W.x; f.tz = W.z; f.tw = f.yaw + (((W.y - f.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI); f.ty = ground ? ground(f.tx, f.tz, R.position.y) : R.position.y; f.u = 0; const d = hypot(f.tx - f.fx, f.tz - f.fz); f.T = T ?? .30 + d * .35; f.lift = lift ?? .035 + min(.06, d * .12); }
   /** fills P. o: {look: [yaw, pitch] or null, ground(x, z, y), arms: 0..1 how much of the arms is wanted, still} */
   pose(P, dt, R, o = {}) {
-    const g = this.g, s = R.scale.x, f = this.f, ground = o.ground, r = this.r; this.t += dt; const t = this.t; if (!this.on) this.settle(R, ground); qi.copy(R.quaternion).invert();
+    const g = this.g, s = R.scale.x, f = this.f, ground = o.ground, r = this.r; this.t += dt; const t = this.t; if (!this.on || hypot(f[0].x - R.position.x, f[0].z - R.position.z) + hypot(f[1].x - R.position.x, f[1].z - R.position.z) > 2.6 * s) this.settle(R, ground); // somebody who was set down elsewhere leaves no feet behind
+     qi.copy(R.quaternion).invert();
     // the weight goes to the other leg now and then; whoever stands easy lets that hip rise and the other knee give way
     this.next -= dt * this.life; const mv0 = f[0].u < 1, mv1 = f[1].u < 1, busy = mv0 || mv1; if (this.next < 0 && !busy) { this.side = -this.side; this.next = 5 + r() * 11; this.free = .015 + r() * .075; this.kt = .62 + r() * .34; if (r() < .6) this.want = this.side > 0 ? 1 : 0; }
     for (let i = 0; i < 2; i++) { const q = f[i]; if (q.u < 1) { q.u = min(1, q.u + dt / q.T); const e = smooth(q.u); q.x = lerp(q.fx, q.tx, e); q.z = lerp(q.fz, q.tz, e); q.y = lerp(q.fy, q.ty, e); q.yaw = lerp(q.fw, q.tw, e); } }

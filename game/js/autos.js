@@ -1,4 +1,5 @@
 // What happens to vehicles: where they stand in the county, what blows, crashes, flames and blasts do to them, and how they come back once nobody looks.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp, rand, damp, time, camera, scene } from './core.js';
 import { Car, cars, models, carB } from './cars.js'; import { move, setup, onHit, nearest, GRAV, surfaceAt, PAVED } from './drive.js';
@@ -6,7 +7,7 @@ import { land, heightAt, groundAt, solids, boxSolid, addSolid, delSolid } from '
 import { hooks, addThing, dropThing, cellOf, wake, hurtProp, explode, chunks } from './world.js';
 import { fx, light, groundFire, scorch } from './fx.js'; import { sfx } from './audio.js'; import { game, shake } from './state.js';
 import { breakFence } from './fences.js'; import { world } from './place.js'; import { h11, glow } from './lamps.js'; import { rumble } from './input.js'; import { stir } from './leaves.js'; import { day } from './day.js';  import { wind } from './plants.js'; import { sources } from './folk.js';
-const { sin, cos, hypot, abs, max, min, PI, atan2 } = Math, UP = new V3(0, 1, 0), a = new V3(), b = new V3(), d = new V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new V3(1, 1, 1);
+const { sin, cos, abs, max, min, PI, atan2 } = Math, UP = new V3(0, 1, 0), a = new V3(), b = new V3(), d = new V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new V3(1, 1, 1);
 /** moving freely | damaged, hot or burning | standing about since the beginning */
 export const movers = new Set(), hot = new Set(), parked = [];
 const place = c => { const p = c.rec; c.world(0, c.h * .45, c.zm, p.m.position); cellOf(p); };

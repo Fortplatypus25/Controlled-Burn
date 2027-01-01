@@ -1,4 +1,5 @@
 // Keyboard and mouse, or one controller: whichever was used last, never both at once. Both fill the same action state.
+import { hypot } from './num.js';
 import { canvas, clamp } from './core.js';
 export const inp = { mx: 0, my: 0, lx: 0, ly: 0, gas: 0, brake: 0, drive: false, pad: false, padName: '', family: 'xbox', sens: 1, invert: false, dead: .14, locked: false, h: {}, p: {}, r: {}, heldT: {}, rumbleOn: true, echo: false, unknown: false, lostPad: false, lostLock: false };
 export const menu = { open: false };
@@ -64,7 +65,7 @@ const pull = n => { const t = cur?.L[n]; if (!t || !cur.free[n]) return 0; if (t
 /** Position of a D-pad that reports as one axis: 0 up, 2 right, 4 down, 6 left, -1 let go */
 export const hatPos = v => { const p = (v + 1) * 3.5, r = Math.round(p); return r >= 0 && r < 8 && Math.abs(p - r) < .13 ? r : -1; };
 function isDown(g, t) { if (t[0] === 'b') return pushed(g.buttons[t[1]]); const v = g.axes[t[1]] ?? 0; if (t[0] === 'a') return (v - t[3]) * t[2] > .5; const p = hatPos(v); return p >= 0 && [0, 1, 7].includes((p - t[2] + 8) % 8); }
-const round = (x, y) => { const m = Math.hypot(x, y), d = inp.dead; if (m <= d) return [0, 0]; const k = clamp((m - d) / (.96 - d)) ** 1.6 / m; return [x * k, y * k]; };
+const round = (x, y) => { const m = hypot(x, y), d = inp.dead; if (m <= d) return [0, 0]; const k = clamp((m - d) / (.96 - d)) ** 1.6 / m; return [x * k, y * k]; };
 let T = 0, real = 0, cur = null, blocked = false, lastHit = -9, lastTurn = -9, lastPush = -9; const pads = new Map(), idOf = g => g.index + '|' + g.id;
 const list = () => { try { const l = [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected && (g.mapping === 'standard' || g.buttons.length > 3)); blocked = false; return l; } catch { blocked = true; return []; } };
 export const padApi = () => { list(); let ok = true; try { ok = document.featurePolicy?.allowsFeature?.('gamepad') ?? true; } catch { } return !!navigator.getGamepads && !blocked && ok; };
@@ -126,7 +127,7 @@ export function listen(dev, f) { cap = { dev, f, t: 0, free: false, mod: false }
 export const done = x => { const c = cap; if (!c) return; cap = null; if (cur) for (const n of cur.on) latch.set('p' + n, null); c.f(x); };
 function capture(dt) {
   const c = cap; if (c.dev === 'raw') return; c.t += dt; if (c.t > 10) return done(null); if (c.dev === 'key') return; if (!cur) { c.free = true; return; }
-  if (c.dev === 'stick') { const [a, b, d, e] = cur.raw, l = Math.hypot(a, b), r = Math.hypot(d, e); if (l < .3 && r < .3) c.free = true; else if (c.free && Math.max(l, r) > .65) done(l > r ? 'left' : 'right'); return; }
+  if (c.dev === 'stick') { const [a, b, d, e] = cur.raw, l = hypot(a, b), r = hypot(d, e); if (l < .3 && r < .3) c.free = true; else if (c.free && Math.max(l, r) > .65) done(l > r ? 'left' : 'right'); return; }
   const on = [...cur.on].filter(n => n !== 'HOME'); if (!on.length && !c.mod) { c.free = true; return; } if (!c.free) return; if (c.dev === 'mod') return done(on[0]);
   const m = on.includes(binds.mod), n = on.find(q => q !== binds.mod); if (n) done((m ? '+' : '') + n); else if (m) c.mod = true; else { c.mod = false; c.f({ bad: 'mod' }); }
 }
@@ -144,7 +145,7 @@ export function pollInput(dt) {
   drift = Math.max(0, drift - 90 * dt); const down = new Set(), hold = (id, act) => { down.add(id); if (!latch.has(id)) latch.set(id, act || null); };
   if (!inp.pad) {
     for (const c of new Set([...keys, ...taps])) hold('k' + c, open ? MENU.key[c] || (/^(bag|map|item)$/.test(keyMap[c]) ? keyMap[c] : null) : keyMap[c]); // a tap shorter than a frame still counts
-    const d = a => binds.key[a].some(c => keys.has(c)) ? 1 : 0, x = d('rgt') - d('lft'), y = d('fwd') - d('rev'), l = Math.hypot(x, y); if (l) { inp.lx = x / l; inp.ly = y / l; } if (inp.drive) { inp.lx = x; inp.gas = d('fwd'); inp.brake = d('rev'); }
+    const d = a => binds.key[a].some(c => keys.has(c)) ? 1 : 0, x = d('rgt') - d('lft'), y = d('fwd') - d('rev'), l = hypot(x, y); if (l) { inp.lx = x / l; inp.ly = y / l; } if (inp.drive) { inp.lx = x; inp.gas = d('fwd'); inp.brake = d('rev'); }
     inp.mx = dx * .0022 * inp.sens; inp.my = dy * .0022 * inp.sens;
   } else {
     const a = cur.ax, [X, Y, RX, RY] = binds.swap && !open ? [a[2], a[3], a[0], a[1]] : a, m = cur.on.has(binds.mod); inp.lx = X; inp.ly = -Y; if (inp.drive && !open) { inp.gas = pull('RT'); inp.brake = pull('LT'); } inp.mx = RX * 3.3 * dt * inp.sens; inp.my = RY * 2.3 * dt * inp.sens;
@@ -153,7 +154,7 @@ export function pollInput(dt) {
   }
   taps.clear(); dx = dy = 0; let click = false;
   for (const [id, act] of latch) if (!down.has(id)) latch.delete(id); else if (act === 'sprint' && id[0] === 'p') click = true; else if (act) h[act] = true;
-  if (inp.drive) { run = 0; h.sprint ||= click; } else if (click && !run0) run = !run; run0 = click; if (Math.hypot(inp.lx, inp.ly) < .25) run = 0; if (run) h.sprint = true; // on a controller, one click keeps you sprinting until the stick is let go
+  if (inp.drive) { run = 0; h.sprint ||= click; } else if (click && !run0) run = !run; run0 = click; if (hypot(inp.lx, inp.ly) < .25) run = 0; if (run) h.sprint = true; // on a controller, one click keeps you sprinting until the stick is let go
   if (inp.invert) inp.my *= -1; finish(h, dt);
 }
 function finish(h, dt) { for (const a of ACTIONS) { inp.p[a] = h[a] && !prev[a]; inp.r[a] = !h[a] && prev[a]; inp.heldT[a] = h[a] ? (inp.heldT[a] || 0) + dt : inp.r[a] ? inp.heldT[a] : 0; } inp.h = h; prev = h; }

@@ -1,4 +1,5 @@
 // The hero and his old red pickup: getting in and out, driving, the camera behind it, its lamps, and the garage it is found in again once it is lost.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, clamp, lerp, damp, angDiff, rand, time, camera, grade, sss } from './core.js';
 import { inp } from './input.js'; import { game, shake, say } from './state.js'; import { sfx, stop } from './audio.js';
@@ -6,7 +7,7 @@ import { stand, rouse, retire, beams, movers } from './autos.js'; import { PAVED
 import { groundAt, heightAt, solids, waterAt, raycast } from './land.js'; import { world } from './place.js'; import { day } from './day.js'; import { glow } from './lamps.js';
 import { PO } from './person.js'; import { A, mkPose, sampleAct, sampleClip, copyPose, blend, clips } from './anim.js'; import { holdWheel, girdle } from './limbs.js';
 import { wade } from './plants.js'; import { fx, light } from './fx.js'; import { offer } from './offers.js';
-const { sin, cos, abs, max, min, hypot, atan2, PI, sign } = Math, a = new V3(), b = new V3(), c3 = new V3(), d = new V3(), UP = new V3(0, 1, 0), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), t1 = mkPose(), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); }, near = [];
+const { sin, cos, abs, max, min, atan2, PI, sign } = Math, a = new V3(), b = new V3(), c3 = new V3(), d = new V3(), UP = new V3(0, 1, 0), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), t1 = mkPose(), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); }, near = [];
 const RED = [[.27, .012, .009], [.27, .012, .009], [.045, .026, .018]], LOOK = { col: RED, dust: .42, wear: .55, seed: .423, shift: 1, hp: 300 };
 /** the truck itself; lamps: 0 as the day asks, 1 on, 2 off */
 export const truck = { c: null, home: null, lost: false, lamps: 0, heard: 0, flip: null, found: 0 };
@@ -38,7 +39,7 @@ export const cab = {
     if (R.mode === 'in') {
       const t = R.t - R.walk; c.open(R.door, 1.10 * (smooth((t + .15) / .34) - smooth((t - .74) / .26))); R.k = smooth((t - .20) / .62); if (R.snd < 1 && t > -.10) { R.snd = 1; sfx.door(R.out, 1); } if (R.snd < 2 && t > .97) { R.snd = 2; sfx.door(R.out, 0); }
       if (t > 1.08 + R.slide) { R.mode = 'go'; R.t = 0; R.k = 1; c.open(R.door, 0); rouse(c); c.D.driven = true; sfx.starter(c); truck.found = 1; game.onDrive?.(c); }
-    } else if (R.mode === 'out') { const t = R.t; c.open(R.door, 1.10 * (smooth(t / .26) - smooth((t - .74) / .28))); R.k = 1 - smooth((t - .16) / .56); if (R.snd < 1) { R.snd = 1; sfx.door(R.out, 1); } if (R.snd < 2 && t > .98) { R.snd = 2; sfx.door(R.out, 0); } beside(c, R.side, R.out); if (t > (Math.hypot(inp.lx, inp.ly) > .3 ? .74 : 1.04)) { const y = this.yaw; this.p.copy(R.out); const door = R.door; leaveSeat(this); this.yaw = y; c.open(door, 0); return; } }
+    } else if (R.mode === 'out') { const t = R.t; c.open(R.door, 1.10 * (smooth(t / .26) - smooth((t - .74) / .28))); R.k = 1 - smooth((t - .16) / .56); if (R.snd < 1) { R.snd = 1; sfx.door(R.out, 1); } if (R.snd < 2 && t > .98) { R.snd = 2; sfx.door(R.out, 0); } beside(c, R.side, R.out); if (t > (hypot(inp.lx, inp.ly) > .3 ? .74 : 1.04)) { const y = this.yaw; this.p.copy(R.out); const door = R.door; leaveSeat(this); this.yaw = y; c.open(door, 0); return; } }
     else {
       const dead = c.dead || truck.lost, wet = waterAt(c.p.x, c.p.z) - c.p.y; let g = inp.gas - inp.brake; if (inp.gas > .1 && inp.brake > .1) g = -inp.brake; D.gas = dead ? 0 : g; D.brake = 0; D.hand = inp.h.jump ? 1 : 0; const want = -inp.lx; D.steer = inp.pad ? want : damp(D.steer, want, abs(want) < abs(D.steer) ? 11 : 6.5, dt); D.driven = true;
       if (inp.p.drain) { const on = lit(); truck.lamps = on ? 2 : 1; sfx.tick(); } if (inp.h.sprint && !dead) { if (!R.horn) R.hv = sfx.horn(c, 1); R.horn = true; if ((R.ht = (R.ht || 0) + dt) > 1.75) { R.ht = 0; R.hv = sfx.horn(c, 1); } if ((R.hn = (R.hn || 0) - dt) < 0) { R.hn = .5; game.noise?.(a.copy(c.p).addScaledVector(c.v, .5), 'horn', .6); } } else { if (R.horn) { stop(R.hv, .08); R.ht = 0; } R.horn = false; }

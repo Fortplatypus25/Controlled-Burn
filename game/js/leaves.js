@@ -2,10 +2,11 @@
 // seed fluff over the meadows, butterflies by day and moths round the lamps at night.
 // Falling leaves and fluff live only in the vertex shader. The 420 leaves on the ground near the player are small bodies with their own weight and drag.
 // All of them feel the same gusts as the grass, because they read the same noise.
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { scene, time, quality, noiseTex, clamp, lerp, rand, V3 } from './core.js'; import { pu, wind, COMMON, shader } from './plants.js'; import { land, heightAt, groundAt, useAt, waterAt, solids, HALF, GRASS, LAWN, HAY, PASTURE, TALL, PAVED, FOREST } from './land.js';
 import { nearRoad } from './roads.js'; import { kit } from './kit.js'; import { lampOn } from './lamps.js'; import { day } from './day.js';
-const U = v => ({ value: v }), { sin, cos, hypot, abs, min, max, floor, sqrt, atan2 } = Math, NL = 420, NP = 6, NB = 8, NM = 20, N = NL + NP + NB + NM, CELL = 8, TW = 512;
+const U = v => ({ value: v }), { sin, cos, abs, min, max, floor, sqrt, atan2 } = Math, NL = 420, NP = 6, NB = 8, NM = 20, N = NL + NP + NB + NM, CELL = 8, TW = 512;
 export const leafInfo = { ground: 0, moving: 0, butterflies: 0, moths: 0, kicks: 0 };
 // ---------- how thick the leaves fall where: one byte per 8 m square, and which kind ----------
 let trees = null; const leafMap = () => { const a = new Uint8Array(TW * TW * 2), T = land.T, w = [1, .8, .9, 0, 0, .35, .12, 0], kd = [0, 1, 2, 0, 0, 3, 3, 0]; for (let i = 0; i < T.x.length; i++) { const k = T.k[i], g = w[k]; if (!g) continue; const ci = floor((T.x[i] + HALF) / CELL), cj = floor((T.z[i] + HALF) / CELL), s = T.s[i]; for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) { const u = ci + l, v = cj + j; if (u < 0 || v < 0 || u >= TW || v >= TW) continue; const o = (v * TW + u) * 2, q = g * s * (l || j ? .30 : .85) * 120; a[o] = min(255, a[o] + q); if (!l && !j) a[o + 1] = kd[k] * 60; else if (!a[o + 1]) a[o + 1] = kd[k] * 60; } } return a; };

@@ -1,7 +1,8 @@
 // Fences: 36 km of them, each a line of posts that stand on the real ground, lean a little and carry sagging boards or wire.
 // A piece of up to 16 sections is one model of the kit; single sections can be knocked over (bit in the instance data).
+import { hypot } from './num.js';
 import { LAY as L, T, model, place, setInst, instAt, instData } from './kit.js'; import { heightAt, addSolid, boxSolid, delSolid, land } from './land.js'; import { addWire, cutWire } from './wires.js';
-const GAP = { wire: 3.7, board: 2.44, chain: 3.0, picket: 2.42, iron: 2.3 }, H = { wire: 1.22, board: 1.3, chain: 1.9, picket: 1.0, iron: 1.35 }, P = L.paint, SH = L.sheet, { sin, cos, hypot, atan2, max, min } = Math;
+const GAP = { wire: 3.7, board: 2.44, chain: 3.0, picket: 2.42, iron: 2.3 }, H = { wire: 1.22, board: 1.3, chain: 1.9, picket: 1.0, iron: 1.35 }, P = L.paint, SH = L.sheet, { sin, cos, atan2, max, min } = Math;
 const rn = i => { const v = sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 export const fences = []; let made = [];
 /** splits every fence into posts and pieces and describes the models; call before pack() */

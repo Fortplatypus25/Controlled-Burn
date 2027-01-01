@@ -1,4 +1,5 @@
 // Everybody who walks the county: one body moved by recorded movements, blows and burning, things in the hand, pockets, and the criminals' way of fighting
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { V3, rand, clamp, lerp, damp, angDiff, time, camera } from './core.js';
 import { fx, light, scorch } from './fx.js';
@@ -10,7 +11,7 @@ import { place, remove, moveInst } from './kit.js';
 import { game, shake, pop } from './state.js';
 import { has } from './skills.js';
 import { sfx } from './audio.js';
-const { sin, cos, hypot, abs, max, min, atan2, PI } = Math, a = new V3(), b = new V3(), c = new V3(), d = new V3(), tmp = mkPose(), T1 = mkPose(), UP = new V3(0, 1, 0), Q = THREE.Quaternion, q1 = new Q(), q2 = new Q(), q3 = new Q(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), ONE = new V3(1, 1, 1);
+const { sin, cos, abs, max, min, atan2, PI } = Math, a = new V3(), b = new V3(), c = new V3(), d = new V3(), tmp = mkPose(), T1 = mkPose(), UP = new V3(0, 1, 0), Q = THREE.Quaternion, q1 = new Q(), q2 = new Q(), q3 = new Q(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), ONE = new V3(1, 1, 1);
 const act = (d, ...k) => ({ k: k.map(([t, p]) => [t, pose(p)]), d });
 const STAND = { ll: [.16, -.95, .28], ls: [.03, -1, -.14], rl: [.2, -.96, -.16], rs: [.03, -.95, -.34], o: [0, -.035, 0] };
 /** more poses: pistol in both hands, one hand pointing, hands up, shotgun, fire hose, hands before the face */

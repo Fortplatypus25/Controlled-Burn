@@ -1,8 +1,9 @@
 // Things along the streets, in the yards and on the farms: mailboxes, propane tanks, signs, wind pumps, swings, stacks of wood, laundry on the line,
 // and the small scenes people leave behind (a camp, a cross at the road, a bicycle in the grass)
+import { hypot } from './num.js';
 import { LAY as L, T, model, scanSize } from './kit.js'; import { SIGNS } from './signs.js'; import { WARM, COOL, SODIUM } from './homes.js';
 const dice = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); }; // repeatable random number for a number
-const P = L.paint, SH = L.sheet, PI = Math.PI, { sin, cos, sqrt, abs, max, min, round, ceil, hypot } = Math, M = (n, f, o) => model(n, f, o);
+const P = L.paint, SH = L.sheet, PI = Math.PI, { sin, cos, sqrt, abs, max, min, round, ceil } = Math, M = (n, f, o) => model(n, f, o);
 const arc = (r, a0, a1, n, x = 0, y = 0, ry = r) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [x + cos(a) * r, y + sin(a) * ry]; });
 /** round bar through points with soft bends */
 const bar = (k, p, r, n, l, t, o) => k.tube(p, r, n, l, t, o);

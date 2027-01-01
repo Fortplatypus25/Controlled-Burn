@@ -1,6 +1,7 @@
 // A car driven by somebody in a great hurry: the same physics as the player's truck, along the roads, away from him. It can be chased, rammed, set alight and run off the road.
+import { hypot } from './num.js';
 import { V3, clamp, rand, angDiff, damp } from './core.js'; import { nodes, nearRoad, roadPoint } from './roads.js'; import { surfaceAt, GRIP, GRAV } from './drive.js'; import { rouse } from './autos.js'; import { cars } from './cars.js'; import { sfx } from './audio.js';
-const { sin, cos, atan2, hypot, min, max, abs, PI, sqrt } = Math, STEP = 4, R = { x: 0, z: 0 }, ok = r => /hwy|main|street|back|county/.test(r.c);
+const { sin, cos, atan2, min, max, abs, PI, sqrt } = Math, STEP = 4, R = { x: 0, z: 0 }, ok = r => /hwy|main|street|back|county/.test(r.c);
 /** c drives off; p: who it runs from */
 export function flight(c, p) {
   const q = nearRoad(c.p.x, c.p.z, 60, ok); if (!q) return null; rouse(c); c.D.driven = true; c.D.still = 0; sfx.starter?.(c); const F = { c, P: [], i: 0, r: q.r, s: q.s, dir: 1, p, slow: 0, back: 0, wait: .9, lane: rand(.6, 1.7), t: 0, stuck: 0, v: 0 }; let best = -1e9;

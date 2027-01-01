@@ -1,4 +1,5 @@
 // Renderer, HDR pipeline (scene -> AO -> light shafts -> fire -> bloom -> grade), sun or moon with near and far shadows, height fog, many small lamps, shared material helpers
+import { hypot } from './num.js';
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 export const V3 = THREE.Vector3;
@@ -267,7 +268,7 @@ const tiny = new THREE.WebGLRenderTarget(1, 1), hand = new THREE.Scene(); hand.o
 export const farHook = [];
 /** redraws the wide shadow map when the view has moved on, or when something that throws a long shadow has changed */
 export function drawFarShadow(force) {
-  const f = farShadow, c = camera.position; f.age++; if (!(force || Math.hypot(c.x - f.p.x, c.z - f.p.z) > 48 || f.dirty && f.age > 20)) return; f.p.copy(c); f.dirty = 0; f.age = 0; f.draws++;
+  const f = farShadow, c = camera.position; f.age++; if (!(force || hypot(c.x - f.p.x, c.z - f.p.z) > 48 || f.dirty && f.age > 20)) return; f.p.copy(c); f.dirty = 0; f.age = 0; f.draws++;
   camera.getWorldDirection(_q); _q.y = 0; const g = new V3(Math.round((c.x + _q.x * 110) / 16) * 16, c.y, Math.round((c.z + _q.z * 110) / 16) * 16); sunFar.target.position.copy(g); sunFar.position.copy(g).addScaledVector(SUN, 560); sunFar.updateMatrixWorld(); sunFar.target.updateMatrixWorld(); sunFar.shadow.needsUpdate = true; for (const h of farHook) h(g);
   const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = true; renderer.setRenderTarget(tiny); renderer.render(hand, quadCam); renderer.shadowMap.autoUpdate = au; shared.tFar.value = sunFar.shadow.map.depthTexture; shared.farM.value.copy(sunFar.shadow.matrix);
 }
