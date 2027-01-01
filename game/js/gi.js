@@ -3,7 +3,7 @@
 // The answer is kept in 20 x 8 x 20 points per room with six directions each, which every material looks up (see aomap_fragment in core.js).
 import { hypot } from './num.js';
 import * as THREE from 'three';
-import { renderer, shared, LAMPS, SUN, sun, V3, quality } from './core.js';
+import { renderer, shared, LAMPS, SUN, sun, V3, quality, SANE } from './core.js';
 import { kit, PALC, roomOf } from './kit.js'; import { MEANS } from './means.js';
 const VX = 96, VY = 48, VZ = 96, NX = 20, NY = 8, NZ = 20, ROOMS = 4, ZS = 5, U = v => ({ value: v });
 const vox = new THREE.Data3DTexture(new Uint8Array(VX * VY * ROOMS * VZ * 4), VX, VY * ROOMS, VZ); vox.needsUpdate = true;
@@ -21,7 +21,7 @@ export function blocks(m, col = []) { if (m.vox) return m.vox; const R = roomOf(
   const T = new THREE.Data3DTexture(d, n[0], n[1], n[2]); T.needsUpdate = true; return m.vox = { T, n, lo: [lo[0] - R.x, lo[1], lo[2] - R.z], s }; }
 const vs = 'void main(){gl_Position=vec4(position.xy,0.,1.);}', trace = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { NR: 12 }, uniforms: { tVox: U(vox), tGI: U(D.texture), uRm: shared.uRm, tLG: shared.tLG, tLD: shared.tLD, uLG: shared.uLG, uSun: shared.uSun, uSunC: shared.uSunC, uAmS: shared.uAmS, uAmG: shared.uAmG, uAmW: shared.uAmW, uGlow: shared.uGlow, tNear: U(noDepth), nearM: U(sun.shadow.matrix), uR: U(new THREE.Vector4()), uLo: U(new V3()), uVs: U(new V3()), uN: U(new V3()), uA: U(1), uBy: U(0), uDk: U(new THREE.Vector2(8, 3)) /* daylight that comes in counts more than in nature, so a room by day is not a cave */ }, vertexShader: vs, fragmentShader: `
 uniform highp sampler3D tVox,tGI;uniform highp sampler2DShadow tNear;uniform mat4 nearM;uniform vec4 uRm[16];uniform vec4 uR;uniform vec3 uLo,uVs,uN,uSun,uSunC,uAmS,uAmG,uAmW,uGlow;uniform float uA,uBy;uniform vec2 uDk;
-${LAMPS}
+${SANE}${LAMPS}
 uint seed;float rnd(){seed=seed*747796405u+2891336453u;uint w=((seed>>((seed>>28u)+4u))^seed)*277803737u;return float((w>>22u)^w)/4294967295.;}
 vec4 cell(ivec3 c){return texelFetch(tVox,c+ivec3(0,int(uR.x)*${VY},0),0);}
 /** walks from block to block; o in blocks, d in blocks per metre. returns the colour of the block that was hit */
@@ -38,8 +38,8 @@ void main(){ivec2 px=ivec2(gl_FragCoord.xy);int R=int(uR.x),z=int(uR.y)+px.x/${N
   float ns=dot(nw,uSun);if(ns>0.){vec3 sc=(nearM*vec4(qw+nw*.10,1.)).xyz;if(all(lessThan(abs(sc-.5),vec3(.5))))E+=uSunC*uDk.y*ns*texture(tNear,vec3(sc.xy,sc.z-.0012));}
   uvec4 li=lampIds(qw);float ws=0.;vec3 bc=vec3(0.),bl=vec3(0.);float bw=0.,bd=0.;for(int k=0;k<16;k++){uint id=lampId(li,k);if(id==0u)break;vec3 L;vec3 lc=lamp(id,qw,L)*max(dot(nw,L),0.);float w=lc.r+lc.g+lc.b;if(w<=0.)continue;ws+=w;if(rnd()*ws<=w){bc=lc;bw=w;bl=L;bd=length(texelFetch(tLD,ivec2(int(id),0),0).xyz-qw);}}
   if(bw>0.){vec3 ll=vec3(bl.x*a.z-bl.z*a.w,bl.y,bl.x*a.w+bl.z*a.z),nn;float tt;vec4 s=walk((q+n*.12-uLo)/uVs,ll/uVs,bd-.42,tt,nn);if(s.a<.5)E+=bc*ws/bw;}
-  vec3 al=c.rgb*c.rgb;float am=max(al.r,max(al.g,al.b));al*=min(pow(am,-.42)*.94,1./max(am,1e-3)*.9);/* dark old rooms get a little more bounce than nature would give them */sm+=min(al*(E*.3183+gi((q+n*.3-mid)/h*.5+.5,n)),vec3(24.));}
- vec4 nw=vec4(sm/float(NR),1.);gl_FragColor=mix(old.a<.5?nw:old,nw,uA);}` });
+  vec3 al=c.rgb*c.rgb;float am=max(al.r,max(al.g,al.b));al*=min(pow(max(am,1e-4),-.42)*.94,1./max(am,1e-3)*.9);/* dark old rooms get a little more bounce than nature would give them */sm+=min(al*(E*.3183+gi((q+n*.3-mid)/h*.5+.5,n)),vec3(24.));}
+ if(broken(old))old=vec4(0.);if(broken(vec4(sm,1.)))sm=old.rgb*float(NR);vec4 nw=vec4(clamp(sm/float(NR),0.,400.),1.);gl_FragColor=mix(old.a<.5?nw:old,nw,uA);}` });
 const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tW: U(W.texture), uK: U(new THREE.Vector2()) }, vertexShader: vs, fragmentShader: 'uniform sampler2D tW;uniform vec2 uK;void main(){gl_FragColor=texelFetch(tW,ivec2(gl_FragCoord.xy)+ivec2(uK),0);}' });
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), trace); quad.frustumCulled = false; const S = new THREE.Scene(), cam = new THREE.Camera(); S.add(quad);
 /** the four rooms that are lit this way at the moment */

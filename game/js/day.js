@@ -40,19 +40,19 @@ void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;vec3 v=vec3(c
   float ci=fb(vec3((p+off*.6)*vec2(.55,1.7)+4.,2.))*.6+fb(vec3((p+off*.6)*vec2(1.3,5.)-2.,7.))*.4;ci=smoothstep(.47,.80,ci)*smoothstep(.02,.22,h);c=mix(c,c*.55+cn*(.30+.9*s*s)+ca*.35,ci*.55);
   vec2 q=p+off;float m=smoothstep(.35,.62,fb(vec3(q*.23+11.,5.)));float a=fb(vec3(q*.95,1.)+.35*fb(vec3(q*2.1,3.)));float a2=fb(vec3((q+sd)*.95,1.)+.35*fb(vec3((q+sd)*2.1,3.)));
   float cv=smoothstep(.53,.74,a+m*.13-.06)*smoothstep(.015,.14,h);float li=clamp((a-a2)*5.+.45,0.,1.);float th=smoothstep(.55,.95,a+m*.13);
-  vec3 cc=ca*(1.-.3*th)+cl*(.25+.75*pow(s*.5+.5,2.))*li*(1.-.45*th)+cl*.9*pow(s,12.)*(1.-th);cover=max(cv*.92,ci*.35);c=mix(c,cc,cv*(.92-.30*exp(-h*5.)));}
+  vec3 cc=ca*(1.-.3*th)+cl*(.25+.75*(s*.5+.5)*(s*.5+.5))*li*(1.-.45*th)+cl*.9*pow(max(s,0.),12.)*(1.-th);cover=max(cv*.92,ci*.35);c=mix(c,cc,cv*(.92-.30*exp(-h*5.)));}
  gl_FragColor=vec4(c,cover);}`, skyU);
 const look = { tA: U(null), tB: U(null), k: U(1), disc: U(1), sol: skyU.sol, moon: skyU.moon, solC: U(new V3()), moonC: U(new V3()), star: U(0), rot: U(new THREE.Matrix3()), tNz: noiseTex, uT: U(0) };
 const SKYF = `varying vec3 d;uniform sampler2D tA,tB,tNz;uniform float k,disc,star,uT;uniform vec3 sol,moon,solC,moonC;uniform mat3 rot;${AIR}
 float hh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
-void main(){vec3 v=normalize(d);vec2 u=vec2(atan(v.x,v.z)/6.2831853+.5,sqrt(asin(clamp(v.y,0.,1.))/1.5707963));vec4 q=mix(textureLod(tA,vec2(u.x,max(u.y,.004)),0.),textureLod(tB,vec2(u.x,max(u.y,.004)),0.),k);vec3 c=q.rgb;float op=1.-q.a;
+void main(){vec3 v=normalize(d);vec2 u=vec2(atan(v.x+1e-9,v.z)/6.2831853+.5,sqrt(asin(clamp(v.y,0.,1.))/1.5707963));vec4 q=mix(textureLod(tA,vec2(u.x,max(u.y,.004)),0.),textureLod(tB,vec2(u.x,max(u.y,.004)),0.),k);vec3 c=q.rgb;float op=1.-q.a;
  if(disc>.5&&v.y>-.02){float s=dot(v,sol);vec3 col=solC*(smoothstep(.999955,.999972,s)+.055*exp((s-1.)*9000.)+.012*exp((s-1.)*900.));c+=col*op*op*smoothstep(-.012,.004,v.y);
   float m=dot(v,moon);if(m>.9990&&moonC.x>0.){vec3 a=normalize(cross(vec3(0.,1.,0.),moon)),b=cross(moon,a);vec2 p=vec2(dot(v,a),dot(v,b))/.0092;float r=length(p);float n=texture2D(tNz,p*.11+.3).r*.6+texture2D(tNz,p*.31+.1).g*.4;c+=moonC*(smoothstep(1.,.94,r)*(.62+.6*smoothstep(.30,.62,n))*(1.-.25*r*r))*op;}
   c+=moonC*(.012*exp((m-1.)*1500.)+.0035*exp((m-1.)*120.))*(op*.6+.4);
   if(star>.01&&v.y>0.){vec3 w=rot*v;vec3 aw=abs(w);vec2 p;float f,sg,px=length(fwidth(v))*.55+1e-5;if(aw.x>aw.y&&aw.x>aw.z){p=w.yz/aw.x;sg=sign(w.x);f=0.;}else if(aw.y>aw.z){p=w.xz/aw.y;sg=sign(w.y);f=2.;}else{p=w.xy/aw.z;sg=sign(w.z);f=4.;}
    vec3 st=vec3(0.);for(int i=0;i<2;i++){float g=i==0?64.:23.;vec2 ci=floor(p*g);vec3 id=vec3(ci+f*173.,f+sg+float(i)*7.);float r=hh(id);if(r>(i==0?.90:.84)){vec2 o=(ci+.5+.7*(vec2(hh(id+3.1),hh(id+7.7))-.5))/g;vec3 sd=normalize(f<1.?vec3(sg,o):f<3.?vec3(o.x,sg,o.y):vec3(o,sg));float dd=length(cross(sd,w));float b=pow(hh(id+1.3),i==0?6.:9.);float sz=max(i==0?.0004:.0006,px)*(1.+.6*b);
      st+=mix(vec3(1.,.82,.64),vec3(.72,.83,1.),hh(id+5.5))*(i==0?.018+.20*b:.05+.85*b)*exp(-dd*dd/(sz*sz))*(.85+.15*sin(uT*(2.+5.*r)+r*90.));}}
-   float mw=exp(-pow(dot(w,normalize(vec3(.42,.35,.84)))*3.2,2.))*(.45+.9*texture2D(tNz,w.xy*.9+w.z*.4).r*texture2D(tNz,w.zx*2.1).g*2.2);c+=(st*.9+vec3(.012,.013,.019)*mw)*star*op*op*smoothstep(0.,.16,v.y);}}
+   float mq=dot(w,normalize(vec3(.42,.35,.84)))*3.2,mw=exp(-mq*mq)*(.45+.9*texture2D(tNz,w.xy*.9+w.z*.4).r*texture2D(tNz,w.zx*2.1).g*2.2);c+=(st*.9+vec3(.012,.013,.019)*mw)*star*op*op*smoothstep(0.,.16,v.y);}}
  if(v.y<.012)c=mix(c,hazeCol(normalize(vec3(v.x,.02,v.z))),smoothstep(.012,-.01,v.y));gl_FragColor=vec4(c,1.);}`;
 const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...look, ...shared }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=(projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.)).xyww;}', fragmentShader: SKYF });
 export const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = 50; sky.scale.setScalar(500); scene.add(sky);
@@ -83,7 +83,7 @@ function follow() { // colours, computed a few times a second
   // mist: thick at dawn, gone by noon, creeping back in the evening
   const h = day.h, dawn = sm(3.5, 6, h) * (1 - sm(7.2, 10.2, h)), dusk = sm(16, 18.4, h), nt = max(sm(18.5, 21, h), 1 - sm(3, 6, h)); u.uMist.value.set(.00021 + .00020 * dawn + .00006 * dusk, .0007 + .0062 * dawn + .0017 * dusk + .0016 * nt, 1 / (5.2 + 4.5 * dawn + 1.2 * nt));
   // brightness of the picture, like an eye that adapts most of the way
-  const lum = (a, b, d) => a * .2126 + b * .7152 + d * .0722, l = lum(E[0], E[1], E[2]) * (.16 + sinL * .84) + lum(...up) * G; eye.ref = lerp(.105, .030, day.night); grade.dark.value = day.night; day.exposure = clamp(1.86 * (l + .035) ** -.60, .62, 5.2); day.fire = min(1.15, (1.05 / day.exposure) ** .62);
+  const lum = (a, b, d) => a * .2126 + b * .7152 + d * .0722, l = lum(E[0], E[1], E[2]) * (.16 + sinL * .84) + lum(...up) * G; eye.ref = lerp(.105, .045, day.night); grade.dark.value = day.night; day.exposure = clamp(1.86 * (l + .035) ** -.60, .62, 5.2); day.fire = min(1.15, (1.05 / day.exposure) ** .62);
   day.lamps = 1 - sm(-1.5, 5.5, el); look.star.value = sm(-7, -15, el); set3(look.solC.value, c, 900 * sm(-2.5, 0, el)); set3(look.moonC.value, [.95, .92, .84], .55 * moonUp * lerp(.35, 1, n)); hemi.color.setRGB(up[0], up[1], up[2]); hemi.groundColor.setRGB(gr[0], gr[1], gr[2]); hemi.intensity = .30;
   // clouds keep the red light a little longer than the ground
   const hi = through(5, max(-1, s.y + .012)).map((x, i) => x * E0 * sm(-6.5, -1.5, el)); set3(skyU.cl.value, hi, .34 + .10 * sm(12, 2, el)); set3(skyU.cn.value, hi, .20 + .16 * sm(10, 0, el)); if (kM > 0) { skyU.cl.value.add(v.set(.007, .010, .015).multiplyScalar(n * moonUp)); skyU.cn.value.add(v.set(.004, .0055, .009).multiplyScalar(n * moonUp)); } set3(skyU.ca.value, up.map((x, i) => x / PI * [1.02, .98, .92][i]), 1.0); skyU.kM.value = kM; skyU.sol.value.copy(s); skyU.moon.value.copy(day.moon); set3(skyU.nightC.value, night);

@@ -24,7 +24,7 @@ const ht = mk(`void main(){vec2 p=u*sz;vec3 n=N3(p*.006);vec3 m=N3(p*.0105+vec2(
  float cell=abs(m.b-.5)*2.;float crack=smoothstep(.34,.02,cell);float on=smoothstep(7.,-7.,p.x-v*sz.x-(n.g-.5)*18.);float pulse=.72+.28*sin(t*2.6+n.r*24.)*sin(t*1.3+m.r*17.);
  float h=on*pulse*(.42+.75*crack+.25*m.g);vec3 c=vec3(.045,.038,.036)*(.6+m.g)+ember(clamp(h,0.,1.2))*on;c+=ember(1.)*exp(-abs(p.x-v*sz.x)*.28)*.7*step(.02,v)*a;gl_FragColor=vec4(c,a*.96);}`);
 // supernova: a branded ring that catches fire when full
-const ul = mk(`uniform float full,mp;void main(){vec2 q=(u*2.-1.);float r=length(q);float an=atan(q.x,-q.y)/6.2832;an=fract(an+1.);vec3 n=N3(vec2(an*2.,r*.6-t*.12));vec3 m=N3(q*.33+.5);float w=(n.g-.5)*.10;float R=mix(.60,.79,mp);float ring=smoothstep(mix(.115,.062,mp),mix(.075,.036,mp),abs(r-R+w*mix(.6,.32,mp)));
+const ul = mk(`uniform float full,mp;void main(){vec2 q=(u*2.-1.);float r=length(q);float an=atan(q.x+1e-6,-q.y)/6.2832;an=fract(an+1.);vec3 n=N3(vec2(an*2.,r*.6-t*.12));vec3 m=N3(q*.33+.5);float w=(n.g-.5)*.10;float R=mix(.60,.79,mp);float ring=smoothstep(mix(.115,.062,mp),mix(.075,.036,mp),abs(r-R+w*mix(.6,.32,mp)));
  float on=smoothstep(.012,-.012,an-v*1.02);float crack=smoothstep(.10,.0,abs(m.b-.5));vec3 c=vec3(.03,.026,.025)+vec3(.05)*m.g;float dsk=smoothstep(.53,.49,r+w*.4);dsk*=1.-mp;float al=max(ring,dsk*.82);
  c+=ember(.55+.5*n.b+.2*full)*ring*on*(.8+.25*sin(t*5.+an*30.));c+=ember(1.)*exp(-abs(an-v)*70.)*ring*step(.01,v);
  float f1=N3(vec2(q.x*.55+.5,q.y*.42+t*.55)).g;vec2 fq=q+vec2((f1-.5)*.16*(.4-q.y),0.);float bod=length(vec2(fq.x*1.15,(fq.y-.07)*.92+fq.x*fq.x*.8))-.27+max(0.,-fq.y)*.24;bod=max(bod,-(length(fq-vec2(.02,.20))-.10));float gl=smoothstep(.025,-.03,bod);

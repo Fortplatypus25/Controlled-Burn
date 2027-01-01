@@ -43,7 +43,7 @@ export const AIR = `
 #define AIR_H
 uniform vec3 uSun,uGlow,uHz0,uHz1,uHz2,uMist;
 #define SUND uSun
-vec3 hazeCol(vec3 d){float s=dot(d,uGlow)*.5+.5;vec3 c=mix(uHz0,uHz1,s*s);c=mix(c,uHz2,pow(s,9.));return c*(1.-.25*max(d.y,0.));}
+vec3 hazeCol(vec3 d){float s=max(dot(d,uGlow)*.5+.5,0.);vec3 c=mix(uHz0,uHz1,s*s);c=mix(c,uHz2,pow(s,9.));return c*(1.-.25*max(d.y,0.));}
 float layer(float y,float dy,float L,float k,float a){float t=dy*L*k;float e=a*exp(-max(y,0.)*k);return e*L*(abs(t)>1e-3?(1.-exp(-clamp(t,-30.,30.)))/t:1.-.5*t);}
 vec4 airAt(vec3 cam,vec3 r){float L=max(length(r),1e-3);vec3 d=r/L;float o=layer(cam.y-40.,d.y,L,1./190.,uMist.x)+min(layer(cam.y+.0126*cam.z-34.,d.y+.0126*d.z,L,uMist.z,uMist.y),1.1);
  return vec4(hazeCol(d),1.-exp(-o));}
@@ -116,10 +116,34 @@ SC.lights_fragment_begin += `
  directLight.direction = normalize( ( viewMatrix * vec4( ld, 0. ) ).xyz ); directLight.color = lc; directLight.visible = true; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); } }
 #endif
 `;
-{ // every material gets the shared light uniforms, also those that change their own shader
-  const P = THREE.Material.prototype, none = function () {};
-  Object.defineProperty(P, 'onBeforeCompile', { configurable: true, get() { return this._obc || base; }, set(f) { const w = function (s, r) { Object.assign(s.uniforms, shared); f.call(this, s, r); }; w.toString = () => f.toString(); this._obc = w; } });
-  const base = function (s) { Object.assign(s.uniforms, shared); }; base.toString = () => 'base'; void none;
+/** Many graphics cards answer impossible sums (a power of a negative number, zero divided by zero) with "not a number". The glow and the blur would spread one
+ *  such pixel over large parts of the picture and leave them black, so nothing may write one: broken() looks at the bits, because compilers like to drop isnan() */
+export const SANE = `
+#ifndef SANE_H
+#define SANE_H
+precision highp int;
+bool broken(vec4 c){uvec4 e=floatBitsToUint(c)&uvec4(0x7f800000u);return e.x==0x7f800000u||e.y==0x7f800000u||e.z==0x7f800000u||e.w==0x7f800000u;}
+bool broken(float x){return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u;}
+#endif
+`;
+const MAIN = /void\s+main\s*\(\s*(?:void\s*)?\)/;
+/** for the shaders of fire, smoke and simulations with the outputs o and perhaps a second one: sound numbers only. colour: o is light and cover, not any kind of value */
+export const sealed = (fs, second = '', colour = true) => fs.replace(MAIN, SANE + 'void paint()') + `\nvoid main(){paint();if(broken(o))o=vec4(0.);o=${colour ? 'clamp(o,vec4(0.),vec4(200.,200.,200.,1.))' : 'clamp(o,-6e4,6e4)'};${second ? `if(broken(${second}))${second}=vec4(0.);` : ''}}`;
+/** light on smoke: n its bulge towards the light (world space), d the way the eye looks, open 0..1 how freely the light gets in. Times the colour of the smoke it is what reaches the eye.
+ *  Light is thrown about inside smoke many times, so it also glows softly on the side away from the sun */
+export const SMOKELIGHT = `
+#ifndef SMOKELIGHT_H
+#define SMOKELIGHT_H
+uniform vec3 uSunC,uAmS;
+vec3 smokeLight(vec3 n,vec3 d,vec3 sun,float open){float w=dot(n,sun)*.5+.5,f=max(dot(d,sun),0.);f*=f;f*=f;return .318*(uSunC*open*(.30+.62*w*w+.70*f*f)+uAmS*(.50+.25*n.y+.25*open));}
+#endif
+`;
+shared.uSafe = { value: shared.uAmS.value }; // a broken pixel takes the colour of a dull surface under the sky
+const seal = (m, s) => { if (m.isMeshDepthMaterial || m.isMeshDistanceMaterial || m.isRawShaderMaterial || !/gl_FragColor|<opaque_fragment>/.test(s.fragmentShader) || !MAIN.test(s.fragmentShader)) return; s.fragmentShader = s.fragmentShader.replace(MAIN, SANE + 'uniform vec3 uSafe;\nvoid paint()') + '\nvoid main(){paint();vec4 c=gl_FragColor;if(broken(c))c=vec4(uSafe*.06,1.);gl_FragColor=vec4(clamp(c.rgb,0.,200.),c.a);}'; };
+{ // every material gets the shared light uniforms and the seal, also those that change their own shader
+  const P = THREE.Material.prototype;
+  Object.defineProperty(P, 'onBeforeCompile', { configurable: true, get() { return this._obc || base; }, set(f) { const w = function (s, r) { Object.assign(s.uniforms, shared); f.call(this, s, r); if (this._obc === w) seal(this, s); }; w.toString = () => f.toString(); this._obc = w; } });
+  const base = function (s) { Object.assign(s.uniforms, shared); if (!this._obc) seal(this, s); }; base.toString = () => 'base';
 }
 
 export const quality = { level: 'high', scale: 1, auto: true };
@@ -160,11 +184,11 @@ void main(){float z=lz(texture2D(tDepth,vUv).r);vec4 p=inv*vec4(vUv*2.-1.,1.,1.)
   { tDepth: U(sceneRT.depthTexture), inv: U(new THREE.Matrix4()), cam: U(new V3()), fwd: U(new V3()), tN: noiseTex, t: U(0), near: U(.1), far: U(1), ...shared });
 
 const compMat = pass(`uniform sampler2D tScene,tFire,tDist,tAO,tAir;uniform vec2 aoRes;uniform float useAO,useAir;
-void main(){vec2 d=texture2D(tDist,vUv).xy;d=clamp(d,-.03,.03);vec2 u=vUv+d;
- vec4 f=texture2D(tFire,vUv+d*.35);if(!(f.a>=0.&&f.a<=1.01&&f.r>=0.&&f.g>=0.&&f.b>=0.))f=vec4(0.);vec4 c4=texture2D(tScene,u);vec3 c=c4.rgb;
+void main(){vec4 d4=texture2D(tDist,vUv);vec2 d=broken(d4)?vec2(0.):clamp(d4.xy,-.03,.03);vec2 u=vUv+d;
+ vec4 f=texture2D(tFire,vUv+d*.35);if(broken(f))f=vec4(0.);f=clamp(f,vec4(0.),vec4(60.,60.,60.,1.));vec4 c4=texture2D(tScene,u);if(broken(c4))c4=vec4(uSafe*.06,1.);vec3 c=max(c4.rgb,0.);
  if(useAO>.5){vec2 e=1./aoRes;float a=0.;for(int x=0;x<4;x++)for(int y=0;y<4;y++)a+=texture2D(tAO,u+(vec2(x,y)-1.5)*e).r;a*=.0625;c*=mix(vec3(mix(1.,a,.9)),mix(vec3(1.),pow(vec3(a),vec3(.8,1.,1.08)),.42),smoothstep(1.3,1.7,c4.a));}
  if(useAir>.5){vec2 e=.75/aoRes;c+=(texture2D(tAir,u+e).rgb+texture2D(tAir,u-e).rgb+texture2D(tAir,u+vec2(e.x,-e.y)).rgb+texture2D(tAir,u+vec2(-e.x,e.y)).rgb)*.25;}
- if(any(isnan(c))||any(isinf(c)))c=vec3(.01);if(any(isnan(f))||any(isinf(f)))f=vec4(0.);float pk=max(c.r,max(c.g,c.b));c*=min(1.,7./max(pk,1e-3));gl_FragColor=vec4(c*(1.-clamp(f.a,0.,1.))+min(f.rgb,vec3(60.)),1.);}`,
+ if(broken(vec4(c,1.)))c=uSafe*.06;float pk=max(c.r,max(c.g,c.b));c*=min(1.,7./max(pk,1e-3));gl_FragColor=vec4(c*(1.-f.a)+f.rgb,1.);}`,
   { tScene: U(sceneRT.texture), tFire: U(fireRT.textures[0]), tDist: U(fireRT.textures[1]), tAO: U(aoRT.texture), aoRes: U(new THREE.Vector2()), useAO: U(1), tAir: U(airRT.texture), useAir: U(1) });
 
 export const grade = { speed: U(0), hurt: U(0), flash: U(0), slow: U(0), exposure: U(1.05), dark: U(0) };
@@ -174,7 +198,7 @@ float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 c=vUv-.5;float r=length(c*vec2(aspect*.62,1.));vec3 col=vec3(0.);float ca=.0012+.004*hurt+.0025*slow+.0016*speed;
  float amt=(speed*.055+flash*.02)*smoothstep(.12,.75,r);float j=h(gl_FragCoord.xy+t)*.16;
  for(int i=0;i<6;i++){float k=1.-amt*(float(i)/6.+j);vec2 u=.5+c*k;col+=vec3(texture2D(tIn,u+c*ca*r).r,texture2D(tIn,u).g,texture2D(tIn,u-c*ca*r).b);}col/=6.;float raw=dot(col,vec3(.2126,.7152,.0722));
- col*=exposure*texelFetch(tEye,ivec2(0),0).r;col*=1.-smoothstep(.35,1.05,r)*.62;col=aces(col);
+ float ey=texelFetch(tEye,ivec2(0),0).r;if(broken(ey)||ey<=0.)ey=1.;col=max(col,0.)*exposure*ey;col*=1.-smoothstep(.35,1.05,r)*.62;col=aces(col);
  float l=dot(col,vec3(.2126,.7152,.0722));col=mix(col,vec3(l)*vec3(.74,.93,1.20),dark*smoothstep(.030,.004,raw)*.74);col=mix(col,mix(vec3(l)*vec3(.9,1.,1.12),col,.45),slow*.7);
  col=mix(vec3(l),col,1.10);col=mix(col*vec3(.94,1.0,1.07),col*vec3(1.03,1.,.96),smoothstep(.05,.6,l));
  col+=vec3(.55,.03,.0)*hurt*smoothstep(.25,.85,r);
@@ -184,7 +208,7 @@ void main(){vec2 c=vUv-.5;float r=length(c*vec2(aspect*.62,1.));vec3 col=vec3(0.
 
 // the eye: the picture gets brighter in dark places and darker in bright ones, within limits, and takes a moment to do so
 export const eye = { ref: .105, lo: .8, hi: 6.5, snap: 1 }; const eyeRT = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: HF, depthBuffer: false })); let eyeI = 0;
-const eyeMat = pass(`uniform sampler2D tIn,tOld;uniform float exposure,ref,lo,hi,up,dn,j;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+fract(vec2(j,j*1.618)+vec2(float(y)*.37,float(x)*.61)))/vec2(12.,9.);float l=clamp(dot(texture2D(tIn,u).rgb,vec3(.2126,.7152,.0722))*exposure,.0008,1.2),k=1.-1.3*dot(u-.5,u-.5);s+=log(l)*k;w+=k;}float m=exp(s/w),t=clamp(pow(ref/m,.86),lo,hi),o=texture2D(tOld,vec2(.5)).r;if(isnan(t)||isinf(t))t=1.;if(isnan(o)||isinf(o))o=t;gl_FragColor=vec4(mix(o,t,t>o?up:dn),m,0.,1.);}`,
+const eyeMat = pass(`uniform sampler2D tIn,tOld;uniform float exposure,ref,lo,hi,up,dn,j;void main(){float s=0.,w=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+fract(vec2(j,j*1.618)+vec2(float(y)*.37,float(x)*.61)))/vec2(12.,9.);float l=clamp(dot(texture2D(tIn,u).rgb,vec3(.2126,.7152,.0722))*exposure,.0008,1.2),k=1.-1.3*dot(u-.5,u-.5);s+=log(l)*k;w+=k;}float m=exp(s/w),t=clamp(pow(ref/m,.86),lo,hi),o=texture2D(tOld,vec2(.5)).r;if(broken(t))t=clamp(1.,lo,hi);if(broken(o)||o<=0.)o=t;if(broken(m))m=ref;gl_FragColor=vec4(mix(o,t,t>o?up:dn),m,0.,1.);}`,
   { tIn: U(compRT.texture), tOld: U(null), exposure: grade.exposure, ref: U(.09), lo: U(1), hi: U(1), up: U(1), dn: U(1), j: U(0) });
 function adapt() { const u = eyeMat.uniforms, a = eye.snap ? 1 : 0; u.tOld.value = eyeRT[eyeI].texture; eyeI ^= 1; u.ref.value = eye.ref; u.lo.value = eye.lo; u.hi.value = eye.hi; u.up.value = a || 1 - Math.exp(-time.real_dt * 1.1); u.dn.value = a || 1 - Math.exp(-time.real_dt * 2.4); u.j.value = a ? .5 : frame * .618034 % 1; eye.snap = 0; draw(eyeMat, eyeRT[eyeI]); finalMat.uniforms.tEye.value = eyeRT[eyeI].texture; }
 export const fireHook = { march: null }; // set by the volumetric module
@@ -216,14 +240,15 @@ export function resize() {
   sceneRT.setSize(W, H); compRT.setSize(W, H); aoRT.setSize(W >> 1, H >> 1); airRT.setSize(W >> 1, H >> 1); bloom.setSize(W, H);
   const f = quality.level === 'ultra' ? .75 : .5; fireRT.setSize(W * f | 0, H * f | 0);
 }
-addEventListener('resize', resize);
+let stale = false; /** asks for new sizes before the next picture is drawn. Setting the size of a canvas empties it, so doing it after the drawing would show a black picture */
+export const resizeSoon = () => { stale = true; }; addEventListener('resize', resizeSoon);
 const _d = new V3();
 /** functions(camera) that run before a frame is drawn: terrain pages, plants, culling */
 export const before = [];
 const draw = (m, rt) => { quad.material = m; renderer.setRenderTarget(rt); renderer.render(quadScene, quadCam); };
 let frame = 0;
 export function renderFrame() {
-  frame++; renderer.info.reset();
+  if (stale) { stale = false; resize(); } frame++; renderer.info.reset();
   camera.updateMatrixWorld(); scene.updateMatrixWorld();
   const hh = _s.copy(sss.p).sub(camera.position).length(), seen = hh < sss.reach && _s.dot(camera.getWorldDirection(_d)) > 0, hd = Math.min(seen ? hh : 1e3, sss.d), near = sss.on && quality.level !== 'low' && (sss.force || hd < sss.reach); over.f = near ? clamp((sss.reach - hd) / .8, sss.force ? 1 : 0) : 0;
   for (const f of before) f(camera);
@@ -245,10 +270,13 @@ export function renderFrame() {
   finalMat.uniforms.t.value = time.real % 100; finalMat.uniforms.aspect.value = camera.aspect; draw(finalMat, null);
 }
 // frame-time governor: trades resolution for smoothness
-let acc = 0, n = 0;
+let acc = 0, n = 0, calm = 0, hold = 6; // hold: seconds of calm before it dares to sharpen the picture again, longer each time that was too much
 export function governor(rawDt) {
-  if (!quality.auto || rawDt > .4) return; acc += rawDt; n++;
-  if (acc > 1.2) { const ms = acc / n * 1000, s = quality.scale; if (s <= .5 && ms > 24) fireHook.slow?.(); if (ms > 21) quality.scale = Math.max(.5, s - (ms > 30 ? .15 : .07)); else if (ms < 13 && s < 1) quality.scale = Math.min(1, s + .05); if (s !== quality.scale) resize(); acc = n = 0; }
+  if (!quality.auto || rawDt > .4) return; acc += rawDt; n++; if (acc < 1.2) return;
+  const ms = acc / n * 1000, s = quality.scale; calm = ms < 17.6 ? calm + acc : 0; acc = n = 0;
+  if (ms > 21) { if (s > .5) quality.scale = Math.max(.5, Math.min(s - .07, s * Math.sqrt(17 / ms))); else if (ms > 24) fireHook.slow?.(); hold = Math.min(90, hold * 1.6); }
+  else if (s < 1 && calm > (ms < 13 ? 4 : hold)) { quality.scale = Math.min(1, s + .1); calm = 0; }
+  if (s !== quality.scale) stale = true;
 }
 
 // ---------- sun or moon ----------

@@ -15,7 +15,7 @@ const lick = at => { const p = along(random() * 2 - 1, a), h = rand(.8, 2.8); fl
 function palm(P, r) { const k = .5 + .5 * sin(time.real * .9); joint(r.geo, copyPose(C, P), 4, c); arm(r.geo, C, 1, c, [-.13, -.30 + k * .012, .35], [.34, .20, .92], [-.94, .30, .15], [-.55, -.82, -.1]); for (let i = 10; i < 14; i++) P.q[i].copy(C.q[i]); r.fist[1] = .13; }
 export function tickTitle(dt, P) {
   P.p.copy(stage); P.v.set(0, 0, 0); P.yaw = PLACES.title[2]; P.ground = true; P.act = null; P.st = 'move'; P.also = palm; P.finish(dt); P.also = null;
-  if (!smoke) { smoke = [-17, 6, 30].map((u, i) => plume(a.set(stage.x + u, heightAt(stage.x + u, stage.z + 11) + .6, stage.z + 11), { r: 2.2, H: 44 + i * 9, dens: .5, dark: .62, glow: .7, life: 15, old: 14 })); for (let i = 0; i < 64; i++) lick(-rand(0, 3)); }
+  if (!smoke) { smoke = [-17, 6, 30].map((u, i) => plume(a.set(stage.x + u, heightAt(stage.x + u, stage.z + 11) + .6, stage.z + 11), { r: 2.2, H: 44 + i * 9, dens: .34, dark: .22, glow: .6, life: 15, old: 14 })); for (let i = 0; i < 64; i++) lick(-rand(0, 3)); }
   for (n += dt * 16; n > 1; n--) lick(0); for (const u of [-.55, -.15, .25, .62]) { along(u, a); a.y += 2.2; light(a, 52 + 14 * sin(time.real * 13 + u * 9) * sin(time.real * 7.3), 24); }
   if ((em += dt * 9) > 1) { em = 0; along(rand(-.7, .7), a); a.y += 1; fx.embers(a, 2, 1.4); }
   P.hand(1, a); a.y += .045; for (fl += dt * 26; fl > 1; fl--) { const s = random() * 40, k = rand(.8, 1.3), q = add(T.FLAME, a, b.set(0, .10, 0), { life: .36, s0: .085 * k, s1: .16 * k, drag: 1, buoy: .55, f0: s, f1: s + 15, rot: 0, spin: 0, fin: .2, turb: .18 }); if (q) { q.c[0] = 1.05; q.c[2] = .6; } } light(a.setY(a.y + .09), 5 + 1.6 * sin(time.real * 31) * sin(time.real * 17), 3.2, .07);

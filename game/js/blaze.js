@@ -2,7 +2,7 @@
 // The processor only writes a few numbers when a flame starts or goes out, so a field, a barn and four houses can burn at the same time.
 import { hypot } from './num.js';
 import * as THREE from 'three';
-import { fireScene, fireU, noiseTex, shared, AIR, V3, clamp, quality, camera } from './core.js';
+import { fireScene, fireU, noiseTex, shared, AIR, V3, clamp, quality, camera, sealed, SMOKELIGHT } from './core.js';
 import { flip } from './fx.js'; import { vol } from './volume.js'; import { wind } from './plants.js';
 const U = v => ({ value: v });
 export const blazeU = { T: U(0), uWind: U(new THREE.Vector2(1, .4)), uVo: U(new THREE.Vector4(0, 0, 0, 0)), uVs: U(new THREE.Vector4(1, 1, 1, 1)), uLod: U(1) };
@@ -13,7 +13,7 @@ vec3 fb(sampler2D s,float f,vec2 u){f=clamp(f,0.,63.);float a=floor(f);float b=m
 vec3 bb(float h){return vec3(1.,.40,.10)*vec3(pow(h,1.05),pow(h,1.75),pow(h,3.6));}
 float behind(float vz,float w){if(soft<.5)return 1.;float d=texture(tDepth,gl_FragCoord.xy/res).r;float z=near*far/(far-d*(far-near));if(z<vz)discard;return clamp((z-vz)/w,0.,1.);}\n`;
 const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
-const mat = (vs, fs, u) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, uniforms: { ...fireU, ...flip, tN: noiseTex, ...shared, ...blazeU, ...u }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, vertexShader: HEAD + AIR + vs, fragmentShader: FRAG + fs });
+const mat = (vs, fs, u) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, uniforms: { ...fireU, ...flip, tN: noiseTex, ...shared, ...blazeU, ...u }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, vertexShader: HEAD + AIR + vs, fragmentShader: sealed(FRAG + fs, 'dist') });
 // ---------- flames ----------
 const NF = 4096, fg = quad(), aA = new THREE.InstancedBufferAttribute(new Float32Array(NF * 4), 4), aB = new THREE.InstancedBufferAttribute(new Float32Array(NF * 4).fill(-1e4), 4), aC = new THREE.InstancedBufferAttribute(new Float32Array(NF * 4), 4);
 for (const [n, a] of [['aA', aA], ['aB', aB], ['aC', aC]]) { a.setUsage(THREE.DynamicDrawUsage); fg.setAttribute(n, a); } fg.instanceCount = 0;
@@ -46,11 +46,11 @@ void main(){int p=gl_InstanceID/${PF},i=gl_InstanceID-p*${PF};vec4 a=P0[p],b=P1[
  float on=smoothstep(c.x-.01,c.x+1.5,born)*(1.-smoothstep(c.y-1.,c.y+.01,born));float al=smoothstep(0.,.018,f)*(1.-smoothstep(.40,1.,f))*b.x*on;if(al<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
  float H=b.w,sec=f*life;vec3 w=a.xyz+vec3((r-.5)*a.w*1.1,H*(1.-exp(-2.1*f*(.35+.65*smoothstep(0.,.14,f)))),(r2-.5)*a.w*1.1);w.xz+=uWind*sec*(.55+1.5*f)*c.w+vec2(sin(T*.13+w.y*.09+float(p)),cos(T*.11+w.y*.07+float(p)*2.))*f*f*H*.10+(vec2(r2,r)-.5)*f*H*.22;
  float s=a.w*(1.0+.6*r)+H*.30*pow(f,.8);vec3 d=w-cameraPosition;float an=(r-.5)*2.4+f*(r2-.5)*1.4,co=cos(an),si=sin(an);vec2 q=position.xy-vec2(0.,.5);q=vec2(co*q.x-si*q.y,si*q.x+co*q.y);vec4 v=viewMatrix*vec4(w,1.);v.xy+=q*s*1.7;vZ=-v.z;vU=position.xy+vec2(.5,0.);if(r>.5)vU.x=1.-vU.x;
- vD=vec4(4.+f*42.+r2*5.,al*smoothstep(.6,3.5,length(d)/max(s,.5)),b.y,mix(.60,.84,f));vG=vec3(1.5,.40,.06)*b.z*exp(-f*16.)*(.8+.2*sin(T*9.+r*30.));vL=vec3(si,co,0.);vA=airAt(cameraPosition,d);vS=r;gl_Position=projectionMatrix*v;}`,
-  `uniform vec3 uSunC,uAmS,uSun;uniform mat4 viewMatrix;in vec2 vU;in vec4 vD,vA;in vec3 vL,vG;in float vZ;flat in float vS;
+ float dl=length(d);vD=vec4(4.+f*42.+r2*5.,al*smoothstep(.6,3.5,dl/max(s,.5))*smoothstep(5.,15.,dl)*mix(.42,1.,smoothstep(12.,70.,dl)) /* close by one sees through it, and never stands in the dark */,b.y,mix(.60,.84,f));vG=vec3(1.5,.40,.06)*b.z*exp(-f*16.)*(.8+.2*sin(T*9.+r*30.));vL=vec3(si,co,0.);vA=airAt(cameraPosition,d);vS=r;gl_Position=projectionMatrix*v;}`,
+  `${SMOKELIGHT}uniform vec3 uSun;uniform mat4 viewMatrix;in vec2 vU;in vec4 vD,vA;in vec3 vL,vG;in float vZ;flat in float vS;
 void main(){vec2 u=(vU-.5)*vD.w+vec2(.5,.52);u+=(texture(tN,vU*.42+vec2(vS,-T*.05)).gb-.5)*.11;vec3 s=fb(tSmoke,vD.x,u);float fine=texture(tN,vU*1.3+vec2(vS*3.,-T*.07)).r;float edge=smoothstep(0.,.16,vU.x)*smoothstep(1.,.84,vU.x)*smoothstep(0.,.16,vU.y)*smoothstep(1.,.84,vU.y);float a=clamp(s.g*1.9-.34*(1.-fine),0.,1.)*vD.y*edge*behind(vZ,2.6);if(a<.003)discard;
- vec2 q=vU*2.-1.;q.x*=vS>.5?-1.:1.;q=vec2(vL.y*q.x-vL.x*q.y,vL.x*q.x+vL.y*q.y);vec3 n=normalize(vec3(q,sqrt(max(.05,1.-dot(q,q))))),l=normalize((viewMatrix*vec4(uSun,0.)).xyz);float lit=clamp(dot(n,l)*.5+.5,0.,1.);lit*=lit;float thru=pow(clamp(-l.z*.5+.5,0.,1.),6.)*(1.-a)*1.2;
- vec3 al=mix(vec3(.60,.59,.57),vec3(.030,.028,.027),vD.z);vec3 c=al*(uSunC*(lit*.78+thru*(1.-.8*vD.z))*.318*(.30+.95*s.b)*(.65+.6*fine)+uAmS*.318*(.72+.28*n.y))+vG*(1.2-s.b)*(.4+s.g);o=vec4(mix(c,vA.rgb,vA.a)*a,a);dist=vec4(0.);}`, { P0: U(P0), P1: U(P1), P2: U(P2) });
+ vec2 q=vU*2.-1.;q.x*=vS>.5?-1.:1.;q=vec2(vL.y*q.x-vL.x*q.y,vL.x*q.x+vL.y*q.y);vec3 n=normalize(vec3(q,sqrt(max(.05,1.-dot(q,q))))),l=normalize((viewMatrix*vec4(uSun,0.)).xyz);float open=min(1.,(.34+.90*s.b)*(.70+.5*fine));
+ vec3 al=mix(vec3(.66,.63,.59),vec3(.060,.056,.053),vD.z);vec3 c=al*smokeLight(n,vec3(0.,0.,-1.),l,open)*1.15+vG*(1.2-s.b)*(.4+s.g);o=vec4(mix(c,vA.rgb,vA.a)*a,a);dist=vec4(0.);}`, { P0: U(P0), P1: U(P1), P2: U(P2) });
 const smokes = new THREE.Mesh(sg, sm); smokes.frustumCulled = false; smokes.renderOrder = 0; fireScene.add(smokes);
 /** all columns of smoke; the nearest and thickest are drawn */
 export const plumes = new Set();

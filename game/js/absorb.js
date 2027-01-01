@@ -1,18 +1,18 @@
 // Fire he takes in: tongues that leave the flames, wind round each other and run into his palms. Each is a ribbon that always faces the camera.
 import * as THREE from 'three';
-import { T, add, light } from './fx.js'; import { V3, rand, quality, fireScene, fireU, noiseTex, camera } from './core.js'; import { blazeU } from './blaze.js';
+import { T, add, light } from './fx.js'; import { V3, rand, quality, fireScene, fireU, noiseTex, camera, sealed } from './core.js'; import { blazeU } from './blaze.js';
 const NS = 16, NP = 24, LEN = .46, S = [], a = new V3(), b = new V3(), e = new V3(), q = new V3(), v = new V3(), w = new V3(), { sin, cos, min, max, sqrt, PI } = Math;
 const pos = new THREE.BufferAttribute(new Float32Array(NS * NP * 6), 3), inf = new THREE.BufferAttribute(new Float32Array(NS * NP * 8), 4), geo = new THREE.BufferGeometry(), ix = []; for (const t of [pos, inf]) t.setUsage(THREE.DynamicDrawUsage);
 for (let i = 0; i < NS; i++) for (let j = 0; j < NP - 1; j++) { const k = (i * NP + j) * 2; ix.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } geo.setIndex(ix); geo.setAttribute('position', pos); geo.setAttribute('aI', inf);
 const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...fireU, tN: noiseTex, T: blazeU.T }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
   vertexShader: `precision highp float;uniform mat4 viewMatrix,projectionMatrix;in vec3 position;in vec4 aI;out vec4 vI;out float vZ;void main(){vec4 v=viewMatrix*vec4(position,1.);vZ=-v.z;vI=aI;gl_Position=projectionMatrix*v;}`,
-  fragmentShader: `precision highp float;precision highp sampler2D;layout(location=0) out vec4 o;layout(location=1) out vec4 dist;uniform sampler2D tN,tDepth;uniform vec2 res;uniform float near,far,soft,T;in vec4 vI;in float vZ;
+  fragmentShader: sealed(`precision highp float;precision highp sampler2D;layout(location=0) out vec4 o;layout(location=1) out vec4 dist;uniform sampler2D tN,tDepth;uniform vec2 res;uniform float near,far,soft,T;in vec4 vI;in float vZ;
 vec3 bb(float h){return vec3(1.,.40,.10)*vec3(pow(h,1.05),pow(h,1.75),pow(h,3.6));}
 void main(){float f=smoothstep(.25,.9,vZ);if(soft>.5){float d=texture(tDepth,gl_FragCoord.xy/res).r;float z=near*far/(far-d*(far-near));if(z<vZ)discard;f*=clamp((z-vZ)/.25,0.,1.);}
  float x=vI.x,y=vI.y,s=vI.z,wob=(texture(tN,vec2(x*.8-T*1.1+s*5.,s)).g-.5)*.9*(1.-x*.5);y=(y+wob)/(1.-abs(wob)*.5);
  float n=texture(tN,vec2(x*1.9-T*1.7+s*7.,y*.20+s*3.)).r*.62+texture(tN,vec2(x*5.2-T*3.3-s*9.,y*.46+s)).r*.38;
  float body=max(0.,1.-y*y),env=smoothstep(0.,.62,x)*smoothstep(1.,.90,x);float h=clamp(body*env*1.62-(1.-n)*(1.62-.30*x),0.,1.05);
- vec3 em=bb(h)*smoothstep(.01,.14,h)*3.1*vI.w;float al=clamp(h*1.2,0.,.5)*f;o=vec4(em*f,al);dist=vec4((texture(tN,vec2(x,y*.3)+T*.4).gb-.5)*h*f*.01,0.,0.);}` });
+ vec3 em=bb(h)*smoothstep(.01,.14,h)*3.1*vI.w;float al=clamp(h*1.2,0.,.5)*f;o=vec4(em*f,al);dist=vec4((texture(tN,vec2(x,y*.3)+T*.4).gb-.5)*h*f*.01,0.,0.);}`, 'dist') });
 const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 2; fireScene.add(mesh);
 /** place of a strand at 0..1 of its way */
 function at(s, H, u, o) {

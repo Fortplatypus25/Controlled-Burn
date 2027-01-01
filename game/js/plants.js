@@ -3,7 +3,7 @@
 // Stems are damped springs: whoever walks, drives or lands in them pushes them aside, they stay trodden down for a while, and the wind runs over them in gusts.
 import { hypot } from './num.js';
 import * as THREE from 'three';
-import { scene, renderer, before, quality, noiseTex, clamp, SUN, shared, V3, sun, time, AIR, LAMPS, farHook, sunX as sX, sunY as sY } from './core.js';
+import { scene, renderer, before, quality, noiseTex, clamp, SUN, shared, V3, sun, time, AIR, LAMPS, SANE, farHook, sunX as sX, sunY as sY } from './core.js';
 import { land, HALF, TC, TN, heightAt, GRASS, LAWN, FOREST, DIRT, CORN, WHEAT, STUBBLE, HAY, PASTURE, GRAVEL, ROCK, BED, SOY, TALL } from './land.js';
 import { loadLayers, maps, HGLSL, seen, view } from './terrain.js';
 const U = v => ({ value: v }), bit = (...t) => t.reduce((a, b) => a | 1 << b, 0);
@@ -39,14 +39,14 @@ export function wade(p, v, r, crush = .5) { if (brush.n >= NB || Math.abs(p.x - 
 export function pushStems(p, r, f, crush = 0) { if (brush.n >= NB || Math.abs(p.x - pu.uBW.value.x) > 24 + r || Math.abs(p.z - pu.uBW.value.y) > 24 + r) return; const i = brush.n++ * 4; brush.a.set([p.x, p.z, r, 1], i); brush.b.set([0, 0, crush, f], i); }
 const bendRT = () => new THREE.WebGLRenderTarget(BN, BN, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
 let bA, bB; const qs = new THREE.Scene(), qc = new THREE.Camera(), simU = { tA: U(null), tC: U(null), uBW: pu.uBW, uP: U(new THREE.Vector2()), dt: U(0), n: U(0), B0: U(Array.from({ length: NB }, () => new THREE.Vector4())), B1: U(Array.from({ length: NB }, () => new THREE.Vector4())) };
-const simMat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: simU, vertexShader: 'in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;uniform sampler2D tA,tC;uniform vec4 uBW,B0[${NB}],B1[${NB}];uniform vec2 uP;uniform float dt;uniform int n;layout(location=0) out vec4 oA;layout(location=1) out vec4 oC;
+const simMat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: simU, vertexShader: 'in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;${SANE}uniform sampler2D tA,tC;uniform vec4 uBW,B0[${NB}],B1[${NB}];uniform vec2 uP;uniform float dt;uniform int n;layout(location=0) out vec4 oA;layout(location=1) out vec4 oC;
 void main(){ivec2 i=ivec2(gl_FragCoord.xy);vec2 uv=gl_FragCoord.xy/${BN}.;float S=1./uBW.z;vec2 w=(uv+floor(uBW.xy*uBW.z-uv+.5))*S;vec4 s=texelFetch(tA,i,0),c=texelFetch(tC,i,0);vec2 q=abs(w-uP);if(max(q.x,q.y)>S*.5-.17){s=vec4(0.);c=vec4(0.);}
  const float e=1./${BN}.;vec2 m=(textureLod(tA,uv+vec2(e,0.),0.).xy+textureLod(tA,uv-vec2(e,0.),0.).xy+textureLod(tA,uv+vec2(0.,e),0.).xy+textureLod(tA,uv-vec2(0.,e),0.).xy)*.25;
  s.zw+=(-52.*s.xy-4.2*s.zw+38.*(m-s.xy))*dt;s.xy+=s.zw*dt;c.xy*=exp(-dt*c.z);c.z=mix(c.z,.055,min(1.,dt*.2));
  for(int j=0;j<${NB};j++){if(j>=n)break;vec4 a=B0[j],b=B1[j];vec2 o=w-a.xy;float l=length(o);if(l>a.z)continue;float k=1.-smoothstep(.2*a.z,a.z,l);vec2 d=o/max(l,.04);
   if(a.w<.5){vec2 v=b.xy/(1.+length(b.xy)*.16);vec2 t=(d*(.85-.35*min(1.,length(v)*.4))+v*.20)*k*1.45;float g=min(1.,k*dt*26.);s.xy=mix(s.xy,t,g);s.zw=mix(s.zw,b.xy*.55*k,g);float f=(1.-smoothstep(.42*a.z,.86*a.z,l))*b.z;vec2 z=v*.7+d*.35;c.xy=mix(c.xy,z/max(length(z),.2)*1.32,min(1.,f*dt*13.));c.z=mix(c.z,.022,min(1.,f*dt*13.));}
   else{s.zw+=d*k*b.w;float f=(1.-smoothstep(.45*a.z,.80*a.z,l))*b.z;c.xy=mix(c.xy,d*1.4,f);c.z=mix(c.z,.02,f);}}
- float L=length(s.xy);if(L>1.5){s.xy*=1.5/L;s.zw*=.6;}oA=s;oC=c;}` });
+ float L=length(s.xy);if(L>1.5){s.xy*=1.5/L;s.zw*=.6;}oA=broken(s)?vec4(0.):clamp(s,-90.,90.);oC=broken(c)?vec4(0.):c;}` });
 qs.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), simMat)); qs.children[0].frustumCulled = false;
 /** centre: where the player is */
 export function tickStems(centre, dt) {

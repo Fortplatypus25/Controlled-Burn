@@ -85,7 +85,7 @@ float lk=fract(sin(vLk*12.9898)*43758.5);diffuseColor.rgb=mix(vec3(.027,.0138,.0
           .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=gOcc;
 #ifdef USE_ENVMAP
  { // sky and street light mirrored along the strands: a clear lobe off the surface and a warmer one from inside the fibre
- vec3 V=geometryViewDir,nh=normalize(V-gT*dot(V,gT));float gr=pow(1.-abs(dot(V,normalize(vNormal))),2.);
+ vec3 V=geometryViewDir,nh=normalize(V-gT*dot(V,gT));float gr=pow(max(1.-abs(dot(V,normalize(vNormal))),0.),2.);
  vec3 r1=getIBLRadiance(V,normalize(nh+gT*.10+normal*.35),.34),r2=getIBLRadiance(V,normalize(nh-gT*.16+normal*.5),.55);
  reflectedLight.indirectSpecular=(r1*(.055+.10*gr)+r2*pow(gC,vec3(.42))*.22)*gOcc*gOcc*mix(.45,1.25,st.r);}
 #else

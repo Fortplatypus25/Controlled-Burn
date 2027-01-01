@@ -1,7 +1,7 @@
 // Fire, smoke, sparks, scorch marks and fire lighting
 import { hypot } from './num.js';
 import * as THREE from 'three';
-import { scene, fireScene, camera, time, V3, rand, clamp, lerp, fireU, noiseTex, quality } from './core.js';
+import { scene, fireScene, camera, time, V3, rand, clamp, lerp, fireU, noiseTex, quality, shared, sealed, SMOKELIGHT } from './core.js';
 import { covers, splat, beginSplats } from './volume.js'; import { glow } from './lamps.js'; import { heightAt, normalAt } from './land.js'; import { maps, HGLSL, scorchGround } from './terrain.js'; import { wind } from './plants.js';
 export const T = { BURST: 0, FLAME: 1, SMOKE: 2, SPARK: 3, GLOW: 4, HAZE: 5, RING: 6, ASH: 7 };
 const MAX = 2600, P = [], pool = [];
@@ -9,7 +9,7 @@ const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', ne
 const bufs = ['aPos', 'aDat', 'aCol', 'aVel'].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; });
 export const flip = { tBurst: { value: null }, tFlame: { value: null }, tSmoke: { value: null } };
 const mat = new THREE.RawShaderMaterial({
-  glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true, uniforms: { ...fireU, ...flip, tN: noiseTex, t: { value: 0 } },
+  glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true, uniforms: { ...fireU, ...flip, tN: noiseTex, t: { value: 0 }, uSunC: shared.uSunC, uAmS: shared.uAmS, uSun: shared.uSun },
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
   vertexShader: `precision highp float;in vec3 position;in vec4 aPos,aDat,aCol,aVel;uniform mat4 viewMatrix,projectionMatrix;
 out vec2 vU;out vec4 vD,vC;out float vZ;flat out float vSd;
@@ -20,7 +20,7 @@ void main(){vec4 v=viewMatrix*vec4(aPos.xyz,1.);vec2 q=position.xy;vU=q+.5;float
   if(ty>.5&&ty<1.5){q.y+=.36;vec3 d=mat3(viewMatrix)*(vec3(0.,1.,0.)+aVel.xyz*.22);vec2 u=normalize(d.xy+vec2(0.,1e-3));q=vec2(u.y*q.x+u.x*q.y,-u.x*q.x+u.y*q.y);}
   else q=vec2(c*q.x-n*q.y,n*q.x+c*q.y);v.xy+=q*s;}
  vZ=-v.z;vD=aDat;vC=aCol;vSd=aVel.w;gl_Position=projectionMatrix*v;}`,
-  fragmentShader: `precision highp float;precision highp sampler2D;in vec2 vU;in vec4 vD,vC;in float vZ;flat in float vSd;
+  fragmentShader: sealed(`precision highp float;precision highp sampler2D;in vec2 vU;in vec4 vD,vC;in float vZ;flat in float vSd;uniform mat4 viewMatrix;uniform vec3 uSun;${SMOKELIGHT}
 layout(location=0) out vec4 o;layout(location=1) out vec4 dist;
 uniform sampler2D tBurst,tFlame,tSmoke,tN,tDepth;uniform vec2 res;uniform float near,far,soft,t;
 vec3 fb(sampler2D s,float f,vec2 u){f=clamp(f,0.,63.);float a=floor(f);float b=min(a+1.,63.);vec2 e=clamp(u,.004,.996);
@@ -35,17 +35,18 @@ void main(){float ty=vD.x,fr=vD.y,al=vD.w;float fade=1.;
   float e=pow(s.r,1.55);vec3 em=bb(clamp(e*1.25,0.,1.3))*vC.x*smoothstep(.015,.16,e)*(ty<.5?4.6:ty<1.5?6.:0.);
   vec3 blue=vec3(.05,.16,.9)*vC.w;em+=blue*smoothstep(.45,.95,e)*5.;
   float a=s.g*(ty<.5?.95:ty<1.5?.55:.85);
-  vec3 sm=mix(vec3(.010,.013,.018),vec3(.115,.125,.145),s.b)*vC.z+vec3(1.4,.42,.10)*vC.y*(1.15-s.b)*(.35+s.g);
-  if(ty<1.5)sm*=.5;
+  float cr=cos(vD.z),sr=sin(vD.z);vec2 q=vU*2.-1.;q=vec2(cr*q.x-sr*q.y,sr*q.x+cr*q.y);vec3 n=normalize(vec3(q,sqrt(max(.05,1.-dot(q,q)))));
+  vec3 alb=vec3(1.,.97,.92)*(ty<1.5?.10:clamp(.06+.34*vC.z,0.,.85));
+  vec3 sm=alb*smokeLight(n,vec3(0.,0.,-1.),normalize((viewMatrix*vec4(uSun,0.)).xyz),min(1.,.30+.95*s.b))*1.1+vec3(1.4,.42,.10)*vC.y*(1.15-s.b)*(.35+s.g)*(ty<1.5?.5:1.);
   o=vec4((em+sm*a)*al*fade,a*al*fade);
   if(ty<1.5)dist=vec4((texture(tN,u*.6+vec2(vSd,-t*.9)).gb-.5)*s.g*al*fade*.016,0.,0.);}
  else if(ty<3.5){vec2 q=vU*2.-1.;float g=max(0.,1.-abs(q.x))*max(0.,1.-q.y*q.y);g*=g;o=vec4(bb(clamp(fr,0.,1.25))*g*vC.x*9.*al*fade,0.);}
  else if(ty<4.5){float r=length(vU*2.-1.);float g=max(0.,1.-r);o=vec4(vC.rgb*g*g*al*fade,0.);}
  else if(ty<5.5){float r=length(vU*2.-1.);float g=smoothstep(1.,.2,r);o=vec4(0.);dist=vec4((texture(tN,vU*.7+vec2(vSd,-t*.7)).gb-.5)*g*al*fade*.022,0.,0.);}
- else if(ty<6.5){vec2 q=vU*2.-1.;float r=length(q);float n=texture(tN,vec2(atan(q.y,q.x)*.318,r*.3-fr*.02+vSd)).g;float w=smoothstep(1.,.88,r)*smoothstep(.45-.2*n,.95,r);
+ else if(ty<6.5){vec2 q=vU*2.-1.;float r=length(q);float n=texture(tN,vec2(atan(q.y+1e-6,q.x)*.318,r*.3-fr*.02+vSd)).g;float w=smoothstep(1.,.88,r)*smoothstep(.45-.2*n,.95,r);
   o=vec4(bb(clamp(w*1.1,0.,1.2))*w*vC.x*5.*al*fade,0.);dist=vec4(q*w*al*.05*vC.y,0.,0.);}
- else{float r=length(vU*2.-1.);float g=smoothstep(1.,.5,r);o=vec4(mix(vec3(.02),vec3(3.,.6,.08)*vC.x,clamp(fr,0.,1.))*g*al*fade,g*al*fade);}
-}`});
+ else{float r=length(vU*2.-1.);float g=smoothstep(1.,.5,r);o=vec4(mix(.05*(uSunC+uAmS)*.318,vec3(3.,.6,.08)*vC.x,clamp(fr,0.,1.))*g*al*fade,g*al*fade);}
+}`, 'dist')});
 const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; fireScene.add(mesh);
 const mk = () => pool.pop() || { p: new V3(), v: new V3(), c: [1, 0, 1, 0] };
 const smokeScale = () => quality.level === 'low' ? .55 : 1;
@@ -96,17 +97,17 @@ function tickFires(dt) {
 // ---------- scorch decals ----------
 const ND = 72; let di = 0; // on open ground the mark follows the shape of the land and stays in the virtual texture when the glow is gone
 const dgeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1, 9, 9)); const dG = new THREE.InstancedBufferAttribute(new Float32Array(ND), 1); dgeo.setAttribute('aG', dG); const dA = new THREE.InstancedBufferAttribute(new Float32Array(ND * 4), 4); dgeo.setAttribute('aD', dA); dgeo.instanceCount = ND;
-const dmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { tN: noiseTex, t: { value: 0 }, tH: maps.tH }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+const dmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { tN: noiseTex, t: { value: 0 }, tH: maps.tH, uSunC: shared.uSunC, uAmS: shared.uAmS, uSun: shared.uSun }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: 'precision highp float;precision highp int;' + HGLSL + 'attribute vec4 aD;attribute float aG;varying vec2 u;varying vec4 d;void main(){u=uv*2.-1.;d=aD;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);if(aG>0.)w.y=hLin(w.xz)+aG;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader: `varying vec2 u;varying vec4 d;uniform sampler2D tN;uniform float t;void main(){float age=t-d.x;if(d.y<=0.||age<0.)discard;float r=length(u);vec3 n=texture2D(tN,u*.22+d.z).rgb;vec3 m=texture2D(tN,u*.6+d.z*3.).rgb;
+  fragmentShader: `varying vec2 u;varying vec4 d;uniform sampler2D tN;uniform float t;uniform vec3 uSunC,uAmS,uSun;void main(){float age=t-d.x;if(d.y<=0.||age<0.)discard;float r=length(u);vec3 n=texture2D(tN,u*.22+d.z).rgb;vec3 m=texture2D(tN,u*.6+d.z*3.).rgb;
  float k=1.-smoothstep(.35,.98,r+(n.g-.5)*.9);float out_=1.-smoothstep(d.y*.7,d.y,age);float a=k*.86*out_;
  float heat=exp(-age*.42)*d.w;float cr=smoothstep(.13,.0,abs(m.b-.5))*smoothstep(.3,.7,m.g)+smoothstep(.75,1.,k)*exp(-age*2.2)*.8;
- float fl=.7+.3*sin(t*5.+n.r*40.);vec3 e=vec3(5.,1.15,.12)*cr*heat*k*fl;gl_FragColor=vec4(vec3(.006)*a+e*out_,a);}` });
+ float fl=.7+.3*sin(t*5.+n.r*40.);vec3 e=vec3(5.,1.15,.12)*cr*heat*k*fl;a*=.88;gl_FragColor=vec4(.318*(uSunC*max(uSun.y,0.)*.7+uAmS)*.050*(.5+n.r)*a+e*out_,a);}` });
 const dec = new THREE.InstancedMesh(dgeo, dmat, ND); dec.frustumCulled = false; dec.renderOrder = 2; scene.add(dec);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _z = new V3(0, 0, 1);
 export function scorch(p, n, size, life = 22, heat = 1) { _q.setFromUnitVectors(_z, n).multiply(_q2.setFromAxisAngle(_z, rand(6.28))); _m.compose(_w.copy(p).addScaledVector(n, .012 + (di % 9) * .0006), _q, _v.set(size, size, 1)); dec.setMatrixAt(di, _m); dA.setXYZW(di, time.t, life, Math.random(), heat); const earth = n.y > .7 && Math.abs(p.y - heightAt(p.x, p.z)) < .35; dG.setX(di, earth ? .02 + (di % 9) * .002 : 0); if (earth && size > 1.4) scorchGround(p.x, p.z, size * .46, clamp(.55 + size * .04, 0, .92)); dec.instanceMatrix.needsUpdate = dA.needsUpdate = dG.needsUpdate = true; di = (di + 1) % ND; }
 // Large fire and smoke becomes a source in the 3D fluid grid instead of a sprite; the simulation carries it from there
-const _f = new V3(); function feed(a, dt) { const s = lerp(a.s0, a.s1, .5); if (a.type === T.SMOKE) splat(a.p, s * (a.wait ? .27 : .42), .02, a.a * (a.wait ? .8 : 1.15), 1, _f.copy(a.v).setY(a.v.y + .6)); else if (a.type === T.FLAME) splat(a.p, s * .42, Math.min(1.35, .7 + a.c[0] * .45), .02, .9, _f.copy(a.v).setY(a.v.y + 1.1)); else splat(a.p, s * (a.rad ? .52 : .33), Math.min(1.75, .55 + a.c[0] * .75), .03, .55, a.v, a.rad); }
+const _f = new V3(); function feed(a, dt) { const s = lerp(a.s0, a.s1, .5); if (a.type === T.SMOKE) splat(a.p, s * (a.wait ? .27 : .42), .02, a.a * (a.wait ? .8 : 1.15), 1, _f.copy(a.v).setY(a.v.y + .6), 0, clamp(a.c[2] * .55 - .07)); else if (a.type === T.FLAME) splat(a.p, s * .42, Math.min(1.35, .7 + a.c[0] * .45), .02, .9, _f.copy(a.v).setY(a.v.y + 1.1)); else splat(a.p, s * (a.rad ? .52 : .33), Math.min(1.75, .55 + a.c[0] * .75), .03, .55, a.v, a.rad); }
 const _c = new V3(), BLOWN = [.6, .5, 1.7, 1.2, 0, .4, 0, 2.2]; // how far the wind carries each kind (m/s)
 export function tickFx(dt) {
   mat.uniforms.t.value = dmat.uniforms.t.value = time.t; tickFires(dt);

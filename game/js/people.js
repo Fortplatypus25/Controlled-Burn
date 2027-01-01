@@ -101,7 +101,7 @@ material.sheenColor=min(vec3(1.),sqrt(max(diffuseColor.rgb,0.))*.28+.02)*KF[gK]*
 material.clearcoat=gK==13||gK==14?1.:gK==7?.18:gSk?.14:0.;material.clearcoatRoughness=gK==13?.03:gK==14?.12:.36;
 #endif
 if(gSk){material.specularF90=.8;}`)
-      .replace('#include <aomap_fragment>', `{float ao=min(vAo,gPn.a);reflectedLight.indirectDiffuse*=gSk?pow(vec3(ao),vec3(.72,1.,1.12)):vec3(ao);
+      .replace('#include <aomap_fragment>', `{float ao=clamp(min(vAo,gPn.a),0.,1.);reflectedLight.indirectDiffuse*=gSk?pow(vec3(ao),vec3(.72,1.,1.12)):vec3(ao);
 #ifdef USE_SHEEN
 sheenSpecularIndirect*=ao;
 #endif
@@ -124,7 +124,7 @@ gOcc=vK.x*mix(.42,1.,st.g);hA=vK.x/1.9;hBd=vBd;`)
       .replace('#include <normal_fragment_maps>', 'gT=normalize(vT);normal=normalize(vNormal);{vec3 sd=normalize(cross(normal,gT)+1e-5);gT=normalize(gT+normal*(st.r-.5)*.30+sd*(st.b-.5)*.10+normal*lk.y*.16);normal=normalize(normal+sd*((st.b*2.-1.)*.30+lk.z*.55));}gC=max(diffuseColor.rgb,vec3(1e-4));diffuseColor.rgb=pow(gC,vec3(.62));')
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=gOcc;
 #ifdef USE_ENVMAP
-{vec3 V=geometryViewDir,nh=normalize(V-gT*dot(V,gT));float gr=pow(1.-abs(dot(V,normalize(vNormal))),2.);vec3 r1=getIBLRadiance(V,normalize(nh+gT*.10+normal*.35),.34),r2=getIBLRadiance(V,normalize(nh-gT*.16+normal*.5),.55);reflectedLight.indirectSpecular=(r1*(.055+.10*gr)+r2*pow(gC,vec3(.42))*.22)*gOcc*gOcc*mix(.45,1.25,st.r);}
+{vec3 V=geometryViewDir,nh=normalize(V-gT*dot(V,gT));float gr=pow(max(1.-abs(dot(V,normalize(vNormal))),0.),2.);vec3 r1=getIBLRadiance(V,normalize(nh+gT*.10+normal*.35),.34),r2=getIBLRadiance(V,normalize(nh-gT*.16+normal*.5),.55);reflectedLight.indirectSpecular=(r1*(.055+.10*gr)+r2*pow(gC,vec3(.42))*.22)*gOcc*gOcc*mix(.45,1.25,st.r);}
 #else
 reflectedLight.indirectSpecular*=gOcc*gOcc*.6;
 #endif
