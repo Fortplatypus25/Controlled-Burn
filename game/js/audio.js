@@ -101,7 +101,7 @@ function fires() {
   for (const s of game.shots) add(s, s.p, 'flame', s.k === 'nade' ? .22 : s.big ? .62 : .4, { v: s.v, r: s.big ? 1.05 : 1.25, w: .5 });
   if (frame % 5 === 0) {
     for (const f of W.fires) { const e = f.life > 1e6, k = clamp((f.life - f.age) / 1.5) * clamp(f.age * 4 + .3); add(f, f.p, e || f.r > .95 ? 'bigfire' : 'smallfire', (e ? .8 : f.r) * k); }
-    if (W.blaze) { for (const l of W.blaze.lumps) add(l, l.p, l.w > 1.6 ? 'bigfire' : 'smallfire', clamp(.35 + l.w * .13, 0, 1.5), { r: l.h > 2.4 ? .9 : 1.06 }); for (const h of W.blaze.homes) if (h.fire) add(h, h.fire.pl ? h.fire.pl.p : h, 'bigfire', 1.9 * h.fire.k * clamp(h.fire.R / h.fire.Rm + .25), { r: .78, w: .6 }); }
+    if (W.blaze) { for (const l of W.blaze.lumps) add(l, l.p, l.w > 1.6 ? 'bigfire' : 'smallfire', clamp(.35 + l.w * .13, 0, 1.5), { r: l.h > 2.4 ? .9 : 1.06 }); for (const h of W.blaze.homes) if (h.fire) add(h, h.fire.pl ? h.fire.pl.p : h.fire.s0, 'bigfire', 1.9 * h.fire.k * clamp(h.fire.R / h.fire.Rm + .25), { r: .78, w: .6 }); }
     for (const x of W.props) if (x.lit) add(x, x.m.position, 'bigfire', .75 * clamp(x.burn * 6 + .25)); for (const e of game.enemies) if (e.burn > 0) add(e, e.p, 'bodyfire', 1.1, { v: e.v }); for (const l of W.lamps) if (l.distanceTo(ear.p) < 14) add(l, l, 'hum', 1, { w: 0 });
     for (const [k, x] of extra) x.t < now ? extra.delete(k) : add(k, x.p, x.n, x.g, { r: x.r });
     C.sort((a, b) => b.s - a.s); C.length = Math.min(C.length, 10); const keep = new Set(C.map(c => c.k)); for (const [k, v] of pool) if (!keep.has(k)) { stop(v, game.shots.includes(k) ? .1 : .4); pool.delete(k); }

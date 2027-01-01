@@ -11,7 +11,7 @@ const TITLE = { gas: "Red's Gas & Goods", drug: "Pickett's Drugs", hard: 'Sorchv
 const USE = { eat: { d: 1.55, at: [.46, .96] }, drink: { d: 1.95, at: [.55, .92, 1.28] }, strike: { d: 1.35, at: [.62, .78, .94] }, wrap: { d: 1.9, at: [.7, 1.45] } };
 const sv = Array.from({ length: 8 }, () => new Q());
 /** puts the wrist of arm i (0 left, 1 right) at W with the fingers along H and the thumb along Z, all given in the direction of the chest from the point o */
-function arm(g, P, i, o, w, h, z, e) { const q = P.q[3]; grasp(g, P, i, W.set(...w).applyQuaternion(q).add(o), E.set(...e).applyQuaternion(q), H.set(...h).applyQuaternion(q), Z.set(...z).applyQuaternion(q)); }
+export function arm(g, P, i, o, w, h, z, e) { const q = P.q[3]; grasp(g, P, i, W.set(...w).applyQuaternion(q).add(o), E.set(...e).applyQuaternion(q), H.set(...h).applyQuaternion(q), Z.set(...z).applyQuaternion(q)); }
 export const carry = {
   /** takes something out of the satchel and keeps it in the hand; nothing puts it away */
   holdItem(id) { bag.held = id && count(id) ? id : null; if (id) sfx.rustle?.(); },
@@ -22,8 +22,10 @@ export const carry = {
     if (this.st !== 'move' || this.flaming || this.aiming || this.draining || this.act) return false; this.eat = { id, how: T.how, t: 0, n: 0, U: USE[T.how] }; if (T.how === 'drink') sfx.can?.(this); else sfx.rustle?.(this); return true;
   },
   /** once a frame: the effects, and whether the thing is to be seen */
+  /** what he ate or struck does not work all at once */
+  digest(dt) { if (this.mend > 0) { const q = min(this.mend, dt * 48); this.mend -= q; this.hp = min(this.maxHp, this.hp + q); } if (this.stoke > 0) { const q = min(this.stoke, dt * 70); this.stoke -= q; this.heat = min(100, this.heat + q); } },
   tickItem(dt, fight) {
-    if (this.mend > 0) { const q = min(this.mend, dt * 48); this.mend -= q; this.hp = min(this.maxHp, this.hp + q); } if (this.stoke > 0) { const q = min(this.stoke, dt * 70); this.stoke -= q; this.heat = min(100, this.heat + q); }
+    this.digest(dt);
     const u = this.eat, ok = !this.car && !this.rag && !this.dead && this.st === 'move' && !this.act && !this.flaming && !this.aiming && !(this.charge > .1) && !this.draining && !this.fly && this.gone < .1;
     if (u) { u.t += dt; if (!ok) this.eat = null; else { while (u.n < u.U.at.length && u.t > u.U.at[u.n]) { if (!u.n++) { take(u.id); bag.held ||= count(u.id) ? u.id : null; } const T = ITEMS[u.id], f = 1 / u.U.at.length; this.mend = (this.mend || 0) + (T.hp || 0) * f; this.stoke = (this.stoke || 0) + (T.heat || 0) * f; this.partOf(u); } if (u.t > u.U.d) { this.eat = null; if (count(u.id)) bag.held = u.id; } } }
     if (u?.how === 'strike' && this.eat) { const t = u.t; if (t > .40 && !u.lit) { u.lit = 1; sfx.match?.(this); } if (t > .44 && t < 1.15) { this.hand(0, a); fx.flame(a, b.set(rand(-.3, .3), rand(.5, 1.2), rand(-.3, .3)).add(this.v), rand(.18, .34), .3, 1.3); if (Math.random() < dt * 30) fx.sparks(a, 2, 1.5); light(a, 7, 6); if (t > .62) { c.copy(this.mid).setY(this.p.y + 1.35); for (let i = 0; i < 2; i++) { b.copy(c).sub(a).multiplyScalar(rand(2.4, 4)).add(this.v); fx.puff(a, b, rand(.16, .3), .26, 1.2); } } } }
@@ -70,6 +72,12 @@ export function tickTrade(dt, P) {
 
 // ---------- the panel ----------
 const $ = id => document.getElementById(id); let show = null, sel = null, shop = null, built = '', msg = '', msgT = 0; const P = () => game.player;
+let strip = null;
+/** what he holds, small above the two strips, with the button that uses it */
+export function drawHeld(g, m, FONT, burn) {
+  const id = bag.held; if (!id) return; if (!strip) { strip = new Image(); strip.src = 'assets/ui/items.webp'; } const k = m.k, s = 46 * k, x = m.x + m.r + 16 * k, y = m.y + m.r - 126 * k, n = ORDER.indexOf(id), q = count(id); g.save(); g.fillStyle = 'rgba(20,10,6,.62)'; g.beginPath(); g.ellipse(x + s / 2, y + s / 2, s * .60, s * .56, -.05, 0, 6.3); g.fill();
+  if (strip.complete && strip.naturalWidth) { const w = strip.naturalWidth / 4, h = strip.naturalHeight / 4; g.drawImage(strip, (n % 4) * w, (n >> 2) * h, w, h, x, y, s, s); } g.textAlign = 'left'; const f = 20 * k; g.font = `800 ${f * .9}px ${FONT}`; if (q > 1) burn('×' + q, x + s * .78, y + s, f * .9, .3); g.font = `700 ${f}px ${FONT}`; burn(`[${label('item')}]`, x + s * 1.28, y + s * .62, f, .35); g.restore();
+}
 export const openSack = (S = null) => { shop = S; sel = null; built = ''; msg = ''; fill(); sfx.bag?.(); show('bag'); ($('bagG').querySelector(`[data-id="${bag.held}"]`) || $('bagG').querySelector('button') || $('bagX')).focus({ preventScroll: true }); };
 const goods = () => shop ? STOCK[shop.kind] || STOCK.stop : ORDER.filter(count), key = (k, t) => { const f = document.createDocumentFragment(), q = document.createElement('kbd'); q.textContent = k; f.append(q, ' ' + t); return f; };
 function fill() {

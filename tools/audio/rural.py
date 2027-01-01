@@ -124,6 +124,14 @@ def flap(i):x=[('cloth1',.55),('cloth3',.5),('cloth4',.6),('wing_flap-1',.62)][i
 def screendoor(i):return mix((creakcut(i+1,.42,1.15),-10,0),(one(K('impactWood_light',i),.8,120),0,.40),(one(K('impactPlank_medium',i),1.1,150),-5,.405),(one(K('impactWood_light',i+2),.9,200),-12,.52),(one(K('impactTin_medium',i),1.2,500,.2),-15,.402))
 def housedoor(i):return mix((creakcut(i,.40,[.95,.8,1.1][i%3]),-9,.02),(one('metalClick',R(.75,.9),250),-9,0))
 def doorshut(i):return mix((one(K('impactWood_heavy',i),.8,60),0,0),(one(K('impactPlank_medium',i),.9,90),-5,.004),(one('metalClick',.8,300),-10,.03))
+# ---------- his bedroom ----------
+def alarm():return norm(fade(hp(clean(S(E5+'3-139958-A-37'),.8),260),.002,.5)[:int(3.1*SR)],-18)
+def bedcreak(i):return mix((creakcut([4,1,3][i%3],[.5,.62,.42][i%3],[1.5,1.28,1.72][i%3]),-4,.03),(creakcut([1,3,0][i%3],.34,1.9),-12,.22),(one(['cloth1','cloth4','cloth2'][i%3],.8,120,None,-18,True),0,0))
+def beat(n,t,k,lo,p=1.):
+    """k even ticks of a clock that can go round for ever: t is the time between two ticks, found again to the sample"""
+    x=S(E5+n);x=x[np.nonzero(np.abs(x)>1e-4)[0][0]:];x=hp(clean(x,1.1),lo);e=sg.oaconvolve(np.abs(x),np.ones(300)/300,'same');L=int(k*t*SR);m=len(x)-L-int(.2*SR);c=[float((e[:m]*e[q:q+m]).sum()) for q in range(L-1200,L+1200,20)];L=L-1200+20*int(np.argmax(c));a=int(np.argmin(e[int(.02*SR):int((.02+t)*SR)]))+int(.02*SR);f=int(.02*SR);y=x[a:a+L].copy();w=np.linspace(0,1,f);y[:f]=y[:f]*w+x[a+L:a+L+f]*(1-w) if a+L+f<=len(x) else y[:f]*w;return norm(pitch(y,p) if p!=1 else y,-20)
+def tick():return beat('2-131943-A-38',.2945,14,500)
+def tock():return beat('4-198965-A-38',.6675,6,140,.82)
 # ---------- pockets and shops ----------
 def coins(i):return mix(*[(one(K('impactMetal_light',int(G.integers(5))),R(2.1,2.9),1500,.2),R(-8,0),k*R(.035,.075)) for k in range([4,3,6][i%3])],(one('cloth2',1.1,300,None,-18,True),-8,0))
 def register(i):n=int(1.1*SR);u=np.arange(n)/SR;b=sum(a*np.sin(2*np.pi*f*u)*np.exp(-u*k) for f,a,k in((2093,1,4.5),(4310,.5,7),(6890,.25,12)));return mix((one('metalClick',.9,250),-4,0),(one(K('impactMetal_light',1),.9,300,.12),-6,.06),(norm(fade(b,.0006,.3),-20),0,.10),(one(K('impactTin_medium',i),.7,140,.3),-3,.24),(bits(METAL,.18,40,6,(1.9,2.6)),-13,.27))
